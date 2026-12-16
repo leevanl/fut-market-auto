@@ -416,9 +416,15 @@
       overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
       background:rgba(4,30,23,.92);border:1px solid #c9a24a;border-radius:12px;
       color:#f6f4df;font:12px/1.5 system-ui;box-shadow:0 6px 22px rgba(0,0,0,.4)}
-    #ma-panel .ma-hd{display:flex;align-items:center;justify-content:space-between;
-      padding:8px 10px;border-bottom:1px solid rgba(201,162,74,.35);cursor:pointer}
+    #ma-panel .ma-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;
+      padding:8px 10px;border-bottom:1px solid rgba(201,162,74,.35);cursor:move;
+      touch-action:none;user-select:none;-webkit-user-select:none}
     #ma-panel .ma-hd b{color:#ffda76;font-size:13px;font-weight:500}
+    /* 折叠按钮：醒目胶囊 + 箭头 */
+    #ma-panel .ma-fold{min-width:30px;height:22px;line-height:22px;text-align:center;
+      border-radius:11px;background:#c9a24a;color:#08251b;font-size:13px;font-weight:700;
+      padding:0 7px;cursor:pointer;flex:none;user-select:none}
+    #ma-panel .ma-fold:active{transform:scale(.94)}
     #ma-panel .ma-dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:6px}
     #ma-panel .ma-on{background:#5ad17a}#ma-panel .ma-off{background:#888}
     #ma-panel .ma-body{padding:8px 10px}
@@ -431,7 +437,15 @@
     #ma-panel .ma-log{margin-top:8px;max-height:120px;overflow:auto;font-size:11px;
       color:#cfe3d6;background:rgba(0,0,0,.25);border-radius:6px;padding:6px}
     #ma-panel .ma-log div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    /* 收起态：缩成紧凑小胶囊 */
+    #ma-panel.collapsed{width:auto;min-width:0;border-radius:999px;
+      overflow:visible;box-shadow:0 3px 12px rgba(0,0,0,.45)}
     #ma-panel.collapsed .ma-body{display:none}
+    #ma-panel.collapsed .ma-hd{border-bottom:0;padding:6px 8px;gap:7px}
+    #ma-panel.collapsed .ma-hd b{font-size:12px;white-space:nowrap}
+    #ma-panel.collapsed .ma-fold{min-width:24px;height:20px;line-height:20px;font-size:11px;padding:0 5px}
+    /* 拖动中 */
+    #ma-panel.dragging{opacity:.88;transition:none;box-shadow:0 10px 30px rgba(0,0,0,.6)}
     /* 开关 */
     #ma-panel .ma-switchrow{display:flex;align-items:center;justify-content:space-between;
       margin:6px 0;padding:6px 8px;background:rgba(255,218,118,.08);border-radius:8px}
@@ -541,12 +555,90 @@
   }
   ensureStyle();
 
+  // 折叠/展开（状态持久化）
+  function toggleCollapse(p) {
+    const collapsed = p.classList.toggle('collapsed');
+    const f = p.querySelector('.ma-fold');
+    if (f) f.textContent = collapsed ? '▴' : '▾';
+    try { GM_setValue('ma.collapsed', collapsed); } catch (_) {}
+    clampPanel(p);
+  }
+  // 把面板夹紧在视口内
+  function clampPanel(p) {
+    const r = p.getBoundingClientRect();
+    const l = Math.min(Math.max(0, r.left), Math.max(0, window.innerWidth - r.width));
+    const t = Math.min(Math.max(0, r.top), Math.max(0, window.innerHeight - r.height));
+    if (r.left !== l || r.top !== t) {
+      p.style.left = l + 'px';
+      p.style.top = t + 'px';
+      p.style.right = 'auto';
+      p.style.bottom = 'auto';
+    }
+  }
+  // 拖动：用 Pointer Events 统一鼠标/触摸；区分点击(折叠)与拖动
+  function enableDrag(p) {
+    // 恢复折叠状态
+    let collapsed = false;
+    try { collapsed = !!GM_getValue('ma.collapsed', false); } catch (_) {}
+    p.classList.toggle('collapsed', collapsed);
+    const f = p.querySelector('.ma-fold');
+    if (f) f.textContent = collapsed ? '▴' : '▾';
+    // 恢复位置
+    let saved = null;
+    try { saved = GM_getValue('ma.pos', null); } catch (_) {}
+    if (saved && typeof saved === 'object' && Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
+      p.style.left = saved.x + 'px';
+      p.style.top = saved.y + 'px';
+      p.style.right = 'auto';
+      p.style.bottom = 'auto';
+    }
+    const hd = p.querySelector('.ma-hd');
+    if (!hd) return;
+    let dragging = false, moved = false, sx = 0, sy = 0, ox = 0, oy = 0, pid = null;
+    hd.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      dragging = true; moved = false; pid = e.pointerId;
+      const r = p.getBoundingClientRect();
+      sx = e.clientX; sy = e.clientY; ox = r.left; oy = r.top;
+      try { hd.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    hd.addEventListener('pointermove', (e) => {
+      if (!dragging || e.pointerId !== pid) return;
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (!moved && Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+      if (!moved) { moved = true; p.classList.add('dragging'); }
+      const r = p.getBoundingClientRect();
+      const nx = Math.min(Math.max(0, ox + dx), Math.max(0, window.innerWidth - r.width));
+      const ny = Math.min(Math.max(0, oy + dy), Math.max(0, window.innerHeight - r.height));
+      p.style.left = nx + 'px';
+      p.style.top = ny + 'px';
+      p.style.right = 'auto';
+      p.style.bottom = 'auto';
+    });
+    const end = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      p.classList.remove('dragging');
+      try { hd.releasePointerCapture(pid); } catch (_) {}
+      if (moved) {
+        const r = p.getBoundingClientRect();
+        try { GM_setValue('ma.pos', { x: Math.round(r.left), y: Math.round(r.top) }); } catch (_) {}
+      } else {
+        toggleCollapse(p); // 未拖动视为点击头部 = 折叠/展开
+      }
+    };
+    hd.addEventListener('pointerup', end);
+    hd.addEventListener('pointercancel', () => { dragging = false; p.classList.remove('dragging'); });
+    // 视口变化时夹紧，避免面板留在屏幕外
+    try { window.addEventListener('resize', () => clampPanel(p)); } catch (_) {}
+  }
+
   function buildPanel() {
     if (document.getElementById('ma-panel')) return;
     const p = document.createElement('div');
     p.id = 'ma-panel';
     p.innerHTML = `
-      <div class="ma-hd"><b><span class="ma-dot"></span>市场自动化</b><span class="ma-fold">－</span></div>
+      <div class="ma-hd"><b><span class="ma-dot"></span>市场自动化</b><span class="ma-fold" title="收起面板">▾</span></div>
       <div class="ma-body">
         <div class="ma-row"><span>状态</span><span class="ma-status"></span></div>
         <div class="ma-row"><span>代币</span><span class="ma-coins"></span></div>
@@ -577,10 +669,7 @@
         <div class="ma-log"></div>
       </div>`;
     document.body.appendChild(p);
-    p.querySelector('.ma-hd').addEventListener('click', () => {
-      p.classList.toggle('collapsed');
-      p.querySelector('.ma-fold').textContent = p.classList.contains('collapsed') ? '＋' : '－';
-    });
+    enableDrag(p);
     p.querySelector('.ma-toggle').addEventListener('click', () => {
       running = !running; loop();
       if (running && cfg.runOnEnable) tick().catch((e) => log('异常：' + e.message));
