@@ -412,6 +412,8 @@
   // ---------------- 悬浮面板 ----------------
   const MA_CSS = `
     #ma-panel{position:fixed;top:12px;right:12px;z-index:2147483647;width:230px;
+      max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);
+      overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
       background:rgba(4,30,23,.92);border:1px solid #c9a24a;border-radius:12px;
       color:#f6f4df;font:12px/1.5 system-ui;box-shadow:0 6px 22px rgba(0,0,0,.4)}
     #ma-panel .ma-hd{display:flex;align-items:center;justify-content:space-between;
@@ -458,7 +460,7 @@
     /* 记录窗口 */
     #ma-logview{position:fixed;inset:0;z-index:2147483647;display:none;align-items:center;justify-content:center;
       background:rgba(0,0,0,.5)}
-    #ma-logview .ma-box{width:420px;max-width:92vw;max-height:80vh;display:flex;flex-direction:column;
+    #ma-logview .ma-box{width:420px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);display:flex;flex-direction:column;
       background:#041e17;border:1px solid #c9a24a;border-radius:14px;padding:16px;color:#f6f4df;font:13px/1.6 system-ui}
     #ma-logview h3{margin:0 0 10px;color:#ffda76;font-size:15px;font-weight:500;display:flex;justify-content:space-between}
     #ma-logview .ma-tabs{display:flex;gap:6px;margin-bottom:8px}
@@ -475,7 +477,9 @@
     #ma-logview .ma-actions button.ghost{background:rgba(255,218,118,.18);color:#ffda76}
     #ma-cfg{position:fixed;inset:0;z-index:2147483647;display:none;align-items:center;justify-content:center;
       background:rgba(0,0,0,.5)}
-    #ma-cfg .ma-box{width:300px;background:#041e17;border:1px solid #c9a24a;border-radius:14px;
+    #ma-cfg .ma-box{width:300px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);
+      overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+      background:#041e17;border:1px solid #c9a24a;border-radius:14px;
       padding:18px;color:#f6f4df;font:13px/1.6 system-ui}
     #ma-cfg h3{margin:0 0 12px;color:#ffda76;font-size:15px;font-weight:500}
     #ma-cfg label{display:flex;align-items:center;justify-content:space-between;margin:8px 0}
@@ -485,6 +489,46 @@
     #ma-cfg button{flex:1;border:0;border-radius:8px;padding:7px 0;cursor:pointer;
       background:#ffda76;color:#08251b;font-size:13px}
     #ma-cfg button.ghost{background:rgba(255,218,118,.18);color:#ffda76}
+    /* ============ 移动端适配 ============ */
+    @media (max-width: 640px){
+      /* 面板：贴边留安全区，宽度自适应，触摸区加大 */
+      #ma-panel{top:calc(8px + env(safe-area-inset-top,0px));right:calc(8px + env(safe-area-inset-right,0px));
+        width:auto;min-width:150px;max-width:calc(100vw - 16px)}
+      #ma-panel .ma-hd{padding:10px 12px}
+      #ma-panel .ma-hd b{font-size:14px}
+      #ma-panel .ma-body{padding:10px 12px}
+      #ma-panel .ma-row{margin:4px 0;font-size:13px}
+      #ma-panel button{padding:9px 0;font-size:13px}
+      #ma-panel .ma-btns{gap:8px;flex-wrap:wrap}
+      #ma-panel .ma-btns button{flex:1 1 calc(50% - 4px)}
+      /* 开关触摸区更大 */
+      #ma-panel .ma-sw{width:46px;height:26px;border-radius:13px}
+      #ma-panel .ma-sw::after{width:20px;height:20px;top:3px;left:3px}
+      #ma-panel .ma-sw.on::after{transform:translateX(20px)}
+      #ma-panel .ma-switchrow{margin:8px 0;padding:8px 10px;min-height:42px}
+      #ma-panel .ma-switchrow span{font-size:13px}
+      #ma-panel .ma-minisw{width:40px;height:22px;border-radius:11px}
+      #ma-panel .ma-minisw::after{width:16px;height:16px;top:3px;left:3px}
+      #ma-panel .ma-minisw.on::after{transform:translateX(18px)}
+      #ma-panel .ma-tier{margin:6px 0;min-height:34px}
+      #ma-panel .ma-tier .ma-lb{font-size:13px}
+      #ma-panel .ma-log{max-height:150px;font-size:12px}
+      /* 弹窗：接近全屏，底部留安全区，增大触摸目标 */
+      #ma-logview .ma-box,#ma-cfg .ma-box{
+        width:calc(100vw - 20px);max-width:calc(100vw - 20px);
+        max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);
+        padding:14px calc(12px + env(safe-area-inset-left,0px)) calc(14px + env(safe-area-inset-bottom,0px))}
+      #ma-logview .ma-tabs button,#ma-logview .ma-actions button,#ma-cfg button{padding:10px 0;font-size:14px}
+      #ma-logview .ma-list{min-height:120px;font-size:13px}
+      #ma-cfg label{margin:10px 0;font-size:14px;min-height:30px}
+      #ma-cfg input[type=number]{width:90px;padding:6px 8px;font-size:14px}
+      #ma-cfg input[type=checkbox]{width:20px;height:20px;accent-color:#c9a24a}
+    }
+    /* 横屏低矮屏幕：面板限制高度并可滚动 */
+    @media (max-height: 480px){
+      #ma-panel{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px)}
+      #ma-panel .ma-log{max-height:80px}
+    }
   `;
   // GM_addStyle 注入的样式在 document.write 重建后会丢失，用自定义 style 标签并带标记，便于重建
   function ensureStyle() {
