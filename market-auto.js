@@ -11,6 +11,9 @@
   window.__marketAutoRunning = true;
   document.documentElement.setAttribute('data-market-auto', '1');
 
+  // 脚本版本（面板展示；与油猴脚本头 @version 保持一致）
+  const MA_VERSION = '1.7.0';
+
   // ---------------- 配置 ----------------
   const DEFAULTS = {
     enabled: true,        // 总开关
@@ -644,6 +647,7 @@
         <div class="ma-row"><span>代币</span><span class="ma-coins"></span></div>
         <div class="ma-row"><span>待开包</span><span class="ma-packs"></span></div>
         <div class="ma-row"><span>更新</span><span class="ma-time"></span></div>
+        <div class="ma-row"><span>版本</span><span class="ma-ver">v${MA_VERSION}</span></div>
         <div class="ma-switchrow">
           <span>启用后立即执行</span><div class="ma-sw"></div>
         </div>
