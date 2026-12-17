@@ -12,7 +12,7 @@
   document.documentElement.setAttribute('data-market-auto', '1');
 
   // 脚本版本（面板展示；与油猴脚本头 @version 保持一致）
-  const MA_VERSION = '1.7.0';
+  const MA_VERSION = '1.8.0';
 
   // ---------------- 配置 ----------------
   const DEFAULTS = {
@@ -29,6 +29,7 @@
     buyPurple: true,      // 购买限购卡包·紫色超大稀有档（shelf-purple）
     buyGold: true,        // 购买限购卡包·金色世界巨星档（shelf-gold）
     buyHero: true,        // 购买限购卡包·英雄包（hero-offer，每轮限购3包）
+    buyWish: true,        // 购买限购卡包·许愿包（data-mini="wish:*"，每轮限购1包）
     autoOpenPacks: true,  // 连抽开包（走 #baseBatchButton 五连抽/N连抽，不受每日限次）
     claimLevelReward: true, // 自动领取升级奖励（升级宝箱，主页）
     showPanel: true,      // 显示悬浮面板
@@ -92,18 +93,30 @@
   }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  // 卡包等级：由 .offer 的样式类区分。
+  // 卡包等级识别。
   // 蓝/紫/金是 shelf-blue / shelf-purple / shelf-gold；
   // 英雄包 shelf='normal' 但带 hero-offer 类（kind.heroOnly），每轮限购3包，靠 hero-offer 识别。
+  // 许愿包 shelf 可能是 normal，没有专门 class，靠 canvas[data-mini] 前缀（wish:）识别，
+  // 并用 .offer-name 含「许愿」兜底（不同语言/版本下 class 可能变化）。
   const TIERS = {
     blue:   { cls: 'shelf-blue',   cfg: 'buyBlue',   name: '稀有' },
     purple: { cls: 'shelf-purple', cfg: 'buyPurple', name: '超大稀有' },
     gold:   { cls: 'shelf-gold',   cfg: 'buyGold',   name: '世界巨星' },
     hero:   { cls: 'hero-offer',   cfg: 'buyHero',   name: '英雄' },
+    wish:   { mini: 'wish:',       cfg: 'buyWish',   name: '许愿', nameKw: '许愿' },
   };
   function tierOfOffer(o) {
+    const mini = o.querySelector('canvas[data-mini]')?.getAttribute('data-mini') || '';
+    const name = (o.querySelector('.offer-name')?.textContent || '').trim();
+    // 先按 mini 前缀/名字识别带专用标识的包（许愿包 shelf 可能是 normal，无专门 class）
     for (const k of Object.keys(TIERS)) {
-      if (o.classList.contains(TIERS[k].cls)) return k;
+      const t = TIERS[k];
+      if (t.mini && (mini.indexOf(t.mini) === 0 || (t.nameKw && name.indexOf(t.nameKw) >= 0))) return k;
+    }
+    // 再按 class 识别蓝/紫/金/英雄
+    for (const k of Object.keys(TIERS)) {
+      const t = TIERS[k];
+      if (t.cls && o.classList.contains(t.cls)) return k;
     }
     return null;
   }
@@ -330,7 +343,7 @@
     }
 
     // 4) 购买限购卡包（每 15 分钟，配合货架重置），按等级开关分别控制
-    if (due('shelf', cfg.shelfPeriod) && (cfg.buyBlue || cfg.buyPurple || cfg.buyGold || cfg.buyHero)) {
+    if (due('shelf', cfg.shelfPeriod) && (cfg.buyBlue || cfg.buyPurple || cfg.buyGold || cfg.buyHero || cfg.buyWish)) {
       const grid = document.getElementById('marketGrid');
       // 匹配「限N包」，排除「不限量」与「已售罄/剩0包」，并按等级开关过滤
       const limited = [...grid.querySelectorAll('.offer')].filter((o) => {
@@ -468,6 +481,7 @@
     #ma-panel .ma-tier[data-tier=purple] .ma-lb{color:#c99bff}
     #ma-panel .ma-tier[data-tier=gold] .ma-lb{color:#ffda76}
     #ma-panel .ma-tier[data-tier=hero] .ma-lb{color:#ff9d6b}
+    #ma-panel .ma-tier[data-tier=wish] .ma-lb{color:#ff8fc7}
     #ma-panel .ma-minisw{position:relative;width:32px;height:18px;border-radius:9px;
       background:#3a5a4c;cursor:pointer;transition:background .2s;flex:none}
     #ma-panel .ma-minisw::after{content:'';position:absolute;top:3px;left:3px;width:12px;height:12px;
@@ -663,6 +677,7 @@
           <div class="ma-tier" data-tier="purple"><span class="ma-lb">超大稀有（紫）</span><div class="ma-minisw"></div></div>
           <div class="ma-tier" data-tier="gold"><span class="ma-lb">世界巨星（金）</span><div class="ma-minisw"></div></div>
           <div class="ma-tier" data-tier="hero"><span class="ma-lb">英雄（限3）</span><div class="ma-minisw"></div></div>
+          <div class="ma-tier" data-tier="wish"><span class="ma-lb">许愿（限1）</span><div class="ma-minisw"></div></div>
         </div>
         <div class="ma-btns">
           <button class="ma-toggle">暂停</button>
@@ -810,6 +825,7 @@
         <label><span>购买·超大稀有（紫）</span><input type="checkbox" id="c-buypurple"></label>
         <label><span>购买·世界巨星（金）</span><input type="checkbox" id="c-buygold"></label>
         <label><span>购买·英雄（限3）</span><input type="checkbox" id="c-buyhero"></label>
+        <label><span>购买·许愿（限1）</span><input type="checkbox" id="c-buywish"></label>
         <label><span>连抽开包(五连抽)</span><input type="checkbox" id="c-autoopen"></label>
         <label><span>自动领取升级奖励</span><input type="checkbox" id="c-levelreward"></label>
         <label><span>显示悬浮面板</span><input type="checkbox" id="c-panel"></label>
@@ -836,6 +852,7 @@
       cfg.buyPurple = document.getElementById('c-buypurple').checked;
       cfg.buyGold = document.getElementById('c-buygold').checked;
       cfg.buyHero = document.getElementById('c-buyhero').checked;
+      cfg.buyWish = document.getElementById('c-buywish').checked;
       cfg.autoOpenPacks = document.getElementById('c-autoopen').checked;
       cfg.claimLevelReward = document.getElementById('c-levelreward').checked;
       cfg.showPanel = document.getElementById('c-panel').checked;
@@ -871,6 +888,7 @@
     set('c-buypurple', cfg.buyPurple);
     set('c-buygold', cfg.buyGold);
     set('c-buyhero', cfg.buyHero);
+    set('c-buywish', cfg.buyWish);
     set('c-autoopen', cfg.autoOpenPacks);
     set('c-levelreward', cfg.claimLevelReward);
     set('c-panel', cfg.showPanel);
