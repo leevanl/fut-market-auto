@@ -1,7 +1,7 @@
 /*!
  * EA FC Web App 辅助工具箱 —— 云端逻辑文件（供油猴 @require 加载）
  * 站点: https://fut.lichengxi.top/ea-fc-toolkit.js
- * 版本: 0.3.1
+ * 版本: 0.3.2
  * 生成: node build-hosted.js（由 ea-fc-toolkit.user.js + fc-sbc-solver.user.js + fc-gallery.module.js 合成，请勿手改）
  * 说明: 纯本地运行，不向任何服务器发送数据；不绕过任何登录或付费墙。
  */
@@ -11,7 +11,7 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
 (function () {
   "use strict";
 
-  const VERSION = "0.3.1";
+  const VERSION = "0.3.2";
   // 沙箱（@grant GM_*）里 window 是代理，unsafeWindow 才是页面真实 window；
   // 用 HOST 统一承载全局标记/对外 API，页面控制台才能直接访问。
   const HOST = (typeof unsafeWindow !== "undefined" && unsafeWindow) || window;
@@ -1602,7 +1602,7 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
         id: "sbc-solver",
         name: "SBC 阵容求解器",
         description: "本地求解 SBC 阵容：预算 + 化学 + 位置适配 + 锁定/排除。内置 46 人示例库存，可用 FcSbcSolver.setInventory() 注入真实库存。",
-        defaultEnabled: false,
+        defaultEnabled: true,
         start(ctx) {
           if (!btn) btn = makeButton("myea-sbc-btn", "SBC", 150, "打开 SBC 阵容求解器",
             () => { solver.isOpen() ? solver.close() : solver.open(); });
@@ -1624,7 +1624,7 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
         id: "gallery",
         name: "FC27 图鉴",
         description: "读取 fut.lichengxi.top/data/gallery-fc27.json 的 13 分类 / 257 套装数据，展示等级·代币·参考成本；可导入 FCtools 的 storage.json 显示个人收集进度。",
-        defaultEnabled: false,
+        defaultEnabled: true,
         start(ctx) {
           if (!btn) btn = makeButton("myea-gallery-btn", "图鉴", 214, "打开 FC27 图鉴",
             () => { gallery.isOpen() ? gallery.close() : gallery.open(); });
@@ -1640,6 +1640,9 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
     }
 
     registered = true;
+    console.info("[EA工具箱] 已注册模块:", api.modules.list().map(m => m.id),
+      "| 运行中:", api.modules.list().filter(m => api.modules.isRunning(m.id)).map(m => m.id),
+      "| EA按钮:", !!document.getElementById("myea-launcher"));
     return true;
   }
 
