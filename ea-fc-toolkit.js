@@ -1,7 +1,7 @@
 /*!
  * FTT —— EA FC Web App 辅助工具箱云端逻辑文件（供油猴 @require 加载）
  * 站点: https://fut.lichengxi.top/ea-fc-toolkit.js
- * 版本: 0.4.2
+ * 版本: 0.5.0
  * 生成: node build-hosted.js（由 ea-fc-toolkit.user.js + fc-sbc-solver.user.js + fc-gallery.module.js 合成，请勿手改）
  * 说明: 纯本地运行，不向任何服务器发送数据；不绕过任何登录或付费墙。
  */
@@ -11,7 +11,7 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
 (function () {
   "use strict";
 
-  const VERSION = "0.4.2";
+  const VERSION = "0.5.0";
   // 沙箱（@grant GM_*）里 window 是代理，unsafeWindow 才是页面真实 window；
   // 用 HOST 统一承载全局标记/对外 API，页面控制台才能直接访问。
   const HOST = (typeof unsafeWindow !== "undefined" && unsafeWindow) || window;
@@ -250,67 +250,84 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
    * 7. 样式
    * ============================================================ */
   const CSS = `
+/* FTT 导航按钮：融入 EA 左侧导航栏，风格与原生按钮一致 */
 #ftt-nav-btn{
-  display:flex;align-items:center;justify-content:center;gap:6px;
-  min-width:44px;min-height:44px;margin:4px 0;padding:6px 10px;
-  border:1px solid rgba(217,185,105,.55);border-radius:8px;cursor:pointer;
-  background:rgba(217,185,105,.12);color:#d9b969;
-  font:800 13px/1 system-ui,sans-serif;letter-spacing:.5px;
-  box-shadow:0 2px 10px rgba(0,0,0,.35);transition:background .15s ease,transform .15s ease;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  min-width:64px;min-height:64px;margin:0;padding:6px 8px;
+  border:0;cursor:pointer;position:relative;
+  background:transparent;color:var(--ftt-nav-fg,#a9b7c6);
+  font:700 11px/1 UltimateTeam,system-ui,sans-serif;letter-spacing:.4px;
+  transition:color .15s ease,background .15s ease;
 }
-#ftt-nav-btn:hover{background:rgba(217,185,105,.24);transform:translateY(-1px);}
-#ftt-nav-btn.ftt-on{background:#d9b969;color:#17212e;}
+#ftt-nav-btn::before{
+  content:"FTT";display:flex;align-items:center;justify-content:center;
+  width:26px;height:26px;border-radius:6px;
+  border:1px solid rgba(217,185,105,.6);color:#d9b969;
+  font:800 10px/1 system-ui,sans-serif;letter-spacing:.3px;
+}
+#ftt-nav-btn:hover{color:#fff;background:rgba(255,255,255,.06);}
+#ftt-nav-btn.ftt-on{color:#d9b969;background:rgba(217,185,105,.12);}
+#ftt-nav-btn.ftt-on::before{background:#d9b969;color:#17212e;}
+
+/* FTT 页面：嵌入 EA 主内容区，铺满整页，与 Web App 风格一致（非浮窗） */
+.ut-navigation-container-view--content.ftt-active > :not(#ftt-panel):not(.ut-navigation-bar-view),
+.ui-layout-right.ftt-active > :not(#ftt-panel):not(.ut-navigation-bar-view){display:none!important;}
 #ftt-panel{
-  position:fixed;right:20px;bottom:86px;z-index:2147483000;
-  width:420px;max-width:calc(100vw - 24px);max-height:78vh;
+  --ftt-bg:#101c2a;--ftt-panel:#18283a;--ftt-panel-2:#1f3145;
+  --ftt-border:rgba(255,255,255,.10);--ftt-text:#eef3f8;--ftt-muted:#93a4b8;
+  --ftt-accent:#d9b969;
+  box-sizing:border-box;width:100%;min-height:100%;
   display:flex;flex-direction:column;
-  background:rgba(16,24,32,.96);color:#f1eee6;
-  border:1px solid rgba(217,185,105,.4);border-radius:12px;
-  box-shadow:0 16px 48px rgba(0,0,0,.6);
-  font:13px/1.5 system-ui,sans-serif;overflow:hidden;
-  backdrop-filter:blur(8px);
+  background:var(--ftt-bg);color:var(--ftt-text);
+  font:14px/1.5 UltimateTeam,system-ui,sans-serif;
 }
-#ftt-panel .myea-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.08);}
-#ftt-panel .myea-title{font-weight:700;font-size:14px;color:#d9b969;letter-spacing:.2px;}
-#ftt-panel .myea-title .myea-ver{font-size:11px;color:#7f8da0;font-weight:500;margin-left:6px;}
-#ftt-panel .myea-close{background:none;border:none;color:#9aa7b8;font-size:20px;line-height:1;cursor:pointer;padding:0 4px;}
-#ftt-panel .myea-close:hover{color:#ff727b;}
-#ftt-panel .myea-tabs{display:flex;gap:4px;padding:6px 8px 0;border-bottom:1px solid rgba(255,255,255,.08);}
+#ftt-panel *{box-sizing:border-box;}
+#ftt-panel .myea-head{display:flex;align-items:center;justify-content:space-between;padding:20px 28px 14px;border-bottom:1px solid var(--ftt-border);}
+#ftt-panel .myea-title{font-weight:800;font-size:20px;color:var(--ftt-text);letter-spacing:.3px;display:flex;align-items:center;gap:10px;}
+#ftt-panel .myea-title .ftt-badge{font:800 11px/1 system-ui;color:#17212e;background:var(--ftt-accent);padding:3px 8px;border-radius:4px;letter-spacing:.5px;}
+#ftt-panel .myea-title .myea-ver{font-size:12px;color:var(--ftt-muted);font-weight:500;margin-left:2px;}
+#ftt-panel .myea-close{background:none;border:1px solid var(--ftt-border);color:var(--ftt-muted);border-radius:6px;padding:6px 14px;cursor:pointer;font:12px system-ui;}
+#ftt-panel .myea-close:hover{color:var(--ftt-text);border-color:var(--ftt-accent);}
+#ftt-panel .myea-tabs{display:flex;gap:2px;padding:0 20px;border-bottom:1px solid var(--ftt-border);}
 #ftt-panel .myea-tabs button{
-  flex:1;background:none;border:none;color:#9aa7b8;padding:8px 0;cursor:pointer;
-  font:13px system-ui;border-radius:8px 8px 0 0;
+  flex:0 0 auto;background:none;border:none;border-bottom:3px solid transparent;
+  color:var(--ftt-muted);padding:12px 20px;cursor:pointer;
+  font:14px UltimateTeam,system-ui,sans-serif;letter-spacing:.2px;
 }
-#ftt-panel .myea-tabs button.on{color:#d9b969;background:rgba(217,185,105,.12);font-weight:600;}
-#ftt-panel .myea-body{padding:12px 14px;overflow:auto;flex:1;}
-#ftt-panel .ftt-home-sec{font-size:11px;font-weight:700;color:#d9b969;letter-spacing:.6px;margin:2px 0 8px;}
-#ftt-panel .ftt-cards{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;}
-#ftt-panel .ftt-card{background:rgba(255,255,255,.04);border:1px solid rgba(217,185,105,.28);border-radius:9px;padding:10px;cursor:pointer;transition:background .15s,border-color .15s;text-align:left;}
-#ftt-panel .ftt-card:hover{background:rgba(217,185,105,.12);border-color:rgba(217,185,105,.6);}
+#ftt-panel .myea-tabs button:hover{color:var(--ftt-text);}
+#ftt-panel .myea-tabs button.on{color:var(--ftt-accent);border-bottom-color:var(--ftt-accent);font-weight:700;}
+#ftt-panel .myea-body{padding:22px 28px 40px;max-width:1440px;width:100%;}
+#ftt-panel .ftt-home-sec{font-size:12px;font-weight:800;color:var(--ftt-accent);letter-spacing:.8px;margin:2px 0 12px;text-transform:uppercase;}
+#ftt-panel .ftt-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:28px;}
+#ftt-panel .ftt-card{background:var(--ftt-panel);border:1px solid var(--ftt-border);border-radius:10px;padding:16px;cursor:pointer;transition:background .15s,border-color .15s,transform .15s;text-align:left;}
+#ftt-panel .ftt-card:hover{background:var(--ftt-panel-2);border-color:rgba(217,185,105,.55);transform:translateY(-2px);}
 #ftt-panel .ftt-card.off{opacity:.5;cursor:default;}
-#ftt-panel .ftt-card.off:hover{background:rgba(255,255,255,.04);border-color:rgba(217,185,105,.28);}
-#ftt-panel .ftt-card .ic{font-size:16px;font-weight:800;line-height:1;margin-bottom:6px;color:#d9b969;}
-#ftt-panel .ftt-card .nm{font-weight:700;font-size:13px;color:#f1eee6;}
-#ftt-panel .ftt-card .ds{font-size:11px;color:#8b98a9;margin-top:3px;line-height:1.4;}
-#ftt-panel .ftt-card .st{font-size:10px;color:#d9b969;margin-top:5px;display:inline-block;}
-#ftt-panel .ftt-home-links{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;}
-.myra-mod{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06);}
+#ftt-panel .ftt-card.off:hover{background:var(--ftt-panel);border-color:var(--ftt-border);transform:none;}
+#ftt-panel .ftt-card .ic{font-size:20px;font-weight:800;line-height:1;margin-bottom:10px;color:var(--ftt-accent);}
+#ftt-panel .ftt-card .nm{font-weight:700;font-size:15px;color:var(--ftt-text);}
+#ftt-panel .ftt-card .ds{font-size:12px;color:var(--ftt-muted);margin-top:5px;line-height:1.45;}
+#ftt-panel .ftt-card .st{font-size:11px;color:var(--ftt-accent);margin-top:10px;display:inline-block;}
+#ftt-panel .ftt-home-links{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}
+@media (max-width:900px){#ftt-panel .ftt-cards{grid-template-columns:repeat(2,1fr);}}
+@media (max-width:560px){#ftt-panel .ftt-cards{grid-template-columns:1fr;}}
+.myra-mod{display:flex;gap:10px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--ftt-border);}
 .myra-mod:last-child{border-bottom:none;}
 .myra-mod .myea-mod-info{flex:1;min-width:0;}
-.myra-mod .myea-mod-name{font-weight:600;color:#f1eee6;font-size:13px;}
-.myra-mod .myea-mod-desc{color:#8b98a9;font-size:11.5px;margin-top:2px;line-height:1.5;}
+.myra-mod .myea-mod-name{font-weight:600;color:var(--ftt-text);font-size:14px;}
+.myra-mod .myea-mod-desc{color:var(--ftt-muted);font-size:12px;margin-top:3px;line-height:1.5;}
 .myra-switch{position:relative;display:inline-block;width:38px;height:22px;flex:none;margin-top:1px;}
 .myra-switch input{opacity:0;width:0;height:0;}
 .myra-slider{position:absolute;inset:0;background:#2a3645;border-radius:999px;transition:.2s;cursor:pointer;}
 .myra-slider:before{content:"";position:absolute;width:16px;height:16px;left:3px;top:3px;background:#f1eee6;border-radius:50%;transition:.2s;}
 .myra-switch input:checked + .myra-slider{background:#d9b969;}
 .myra-switch input:checked + .myra-slider:before{transform:translateX(16px);background:#17212e;}
-.myra-set-row{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06);}
+.myra-set-row{display:flex;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--ftt-border);}
 .myra-set-row .myea-mod-info{flex:1;min-width:0;}
 .myra-btn{background:none;border:1px solid rgba(217,185,105,.5);color:#d9b969;border-radius:7px;padding:7px 14px;cursor:pointer;font:12px system-ui;}
 .myra-btn:hover{background:rgba(217,185,105,.12);}
 .myra-btn.danger{border-color:rgba(255,114,123,.5);color:#ff727b;}
 .myra-btn.danger:hover{background:rgba(255,114,123,.12);}
-.myra-log{font:11px/1.5 ui-monospace,Consolas,monospace;padding:4px 0;border-bottom:1px dashed rgba(255,255,255,.06);white-space:pre-wrap;word-break:break-word;}
+.myra-log{font:11px/1.5 ui-monospace,Consolas,monospace;padding:4px 0;border-bottom:1px dashed var(--ftt-border);white-space:pre-wrap;word-break:break-word;}
 .myra-log .t{color:#6f7d90;margin-right:6px;}
 .myra-log.error{color:#ff8a92;}
 .myra-log.warn{color:#f0c674;}
@@ -607,16 +624,53 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
     return true;
   }
 
+  function ensurePageHost() {
+    if (!panelOpen || !panelEl) return;
+    const host = findContentHost() || document.body;
+    if (panelEl.parentNode !== host) host.append(panelEl);
+    if (!host.classList.contains("ftt-active")) host.classList.add("ftt-active");
+  }
+
   function ensureNavButton() {
     if (mountNavButton()) {
       if (!navObserver && typeof MutationObserver === "function") {
-        navObserver = new MutationObserver(() => { mountNavButton(); });
+        navObserver = new MutationObserver(() => { mountNavButton(); ensurePageHost(); });
         navObserver.observe(document.documentElement || document.body, { childList: true, subtree: true });
       }
-      if (!navRetry) navRetry = setInterval(() => { mountNavButton(); }, 3000);
+      if (!navRetry) navRetry = setInterval(() => { mountNavButton(); ensurePageHost(); }, 3000);
       return;
     }
     if (!navRetry) navRetry = setInterval(() => { if (mountNavButton()) { clearInterval(navRetry); navRetry = null; ensureNavButton(); } }, 800);
+  }
+
+  /* ---------------- EA 主内容区宿主（把 FTT 渲染成正常页面） ---------------- */
+  function findContentHost() {
+    const sels = [
+      ".ut-navigation-container-view--content",
+      ".ui-layout-right",
+      ".ut-content-container"
+    ];
+    for (const sel of sels) {
+      try {
+        const n = document.querySelector(sel);
+        if (n && n.parentNode) return n;
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  // 尽量读取 EA 主内容区的真实配色，让 FTT 页面与 Web App 风格融合
+  function syncTheme() {
+    if (!panelEl || typeof getComputedStyle !== "function") return;
+    try {
+      const host = findContentHost() || document.body;
+      const cs = getComputedStyle(host);
+      const bg = cs && cs.backgroundColor;
+      const fg = cs && cs.color;
+      const valid = v => v && !/^(rgba\(0,\s*0,\s*0,\s*0\)|transparent)$/i.test(v);
+      if (valid(bg)) panelEl.style.setProperty("--ftt-bg", bg);
+      if (valid(fg)) panelEl.style.setProperty("--ftt-text", fg);
+    } catch (_) {}
   }
 
   function mountUI() {
@@ -624,8 +678,12 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
     whenBody(() => {
       panelEl = el("div", { id: "ftt-panel" },
         el("div", { class: "myea-head" },
-          el("div", { class: "myea-title" }, "FTT · EA FC 辅助工具箱", el("span", { class: "myea-ver", text: "v" + VERSION })),
-          el("button", { class: "myea-close", type: "button", title: "关闭" }, "×")
+          el("div", { class: "myea-title" },
+            el("span", { class: "ftt-badge", text: "FTT" }),
+            "EA FC 辅助工具箱",
+            el("span", { class: "myea-ver", text: "v" + VERSION })
+          ),
+          el("button", { class: "myea-close", type: "button", title: "返回 EA Web App" }, "返回 EA")
         ),
         el("div", { class: "myea-tabs" },
           tabBtn("home", "首页"),
@@ -640,7 +698,7 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
       );
       panelEl.querySelector(".myea-close").addEventListener("click", closePanel);
       panelEl.style.display = "none";
-      document.body.append(panelEl);
+      (findContentHost() || document.body).append(panelEl);
       switchTab("home");
       ensureNavButton();
     });
@@ -648,16 +706,36 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
 
   function togglePanel() { panelOpen ? closePanel() : openPanel(); }
   function openPanel() {
-    if (!panelEl) { mountUI(); }
+    if (!panelEl) mountUI();
+    const host = findContentHost() || document.body;
+    // 每次打开都确认挂在当前内容宿主内（SPA 可能重建内容区）
+    if (panelEl && panelEl.parentNode !== host) host.append(panelEl);
     panelOpen = true;
+    host.classList.add("ftt-active");
+    syncTheme();
     if (panelEl) panelEl.style.display = "flex";
     if (navBtn) navBtn.classList.add("ftt-on");
     refresh();
   }
   function closePanel() {
     if (panelEl) panelEl.style.display = "none";
+    const host = findContentHost();
+    if (host) host.classList.remove("ftt-active");
     if (navBtn) navBtn.classList.remove("ftt-on");
     panelOpen = false;
+  }
+
+  // 点击 EA 其它导航按钮时退出 FTT 页面，恢复 EA 原生内容
+  function installNavSync() {
+    document.addEventListener("click", e => {
+      if (!panelOpen) return;
+      const t = e.target;
+      if (!t || !t.closest) return;
+      if (t.closest("#ftt-panel") || t.closest("#ftt-nav-btn")) return;
+      if (t.closest(".ut-navigation-button-control, .ut-tab-bar-item, .ut-navigation-bar-view, .ui-layout-left, .ut-navigation-container-view--content")) {
+        closePanel();
+      }
+    }, true);
   }
 
   // 日志流更新时，如果正在看日志页则重绘
@@ -754,6 +832,7 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
     injectCSS();
     registerBuiltins();
     mountUI();
+    installNavSync();
 
     for (const mod of ModuleManager.list()) {
       if (Config.isEnabled(mod.id)) ModuleManager.enable(mod.id);
@@ -786,7 +865,12 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
 
   installRouteHooks();
   bus.on("route", maybeBoot);
-  bus.on("route", () => { if (booted) mountNavButton(); });
+  bus.on("route", () => {
+    if (!booted) return;
+    mountNavButton();
+    // SPA 切页时若 FTT 页面开着，退出并恢复 EA 原生页面
+    if (panelOpen) closePanel();
+  });
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", maybeBoot);
