@@ -1,7 +1,7 @@
 /*!
- * EA FC Web App 辅助工具箱 —— 云端逻辑文件（供油猴 @require 加载）
+ * FTT —— EA FC Web App 辅助工具箱云端逻辑文件（供油猴 @require 加载）
  * 站点: https://fut.lichengxi.top/ea-fc-toolkit.js
- * 版本: 0.3.2
+ * 版本: 0.4.0
  * 生成: node build-hosted.js（由 ea-fc-toolkit.user.js + fc-sbc-solver.user.js + fc-gallery.module.js 合成，请勿手改）
  * 说明: 纯本地运行，不向任何服务器发送数据；不绕过任何登录或付费墙。
  */
@@ -11,14 +11,14 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
 (function () {
   "use strict";
 
-  const VERSION = "0.3.2";
+  const VERSION = "0.4.0";
   // 沙箱（@grant GM_*）里 window 是代理，unsafeWindow 才是页面真实 window；
   // 用 HOST 统一承载全局标记/对外 API，页面控制台才能直接访问。
   const HOST = (typeof unsafeWindow !== "undefined" && unsafeWindow) || window;
   const GLOBAL_KEY = "__MY_EA_TOOLKIT__";
   if (HOST[GLOBAL_KEY]) {
     // 已有实例：兼容旧版残留导致按钮未挂载的情况，补挂一次 UI
-    try { if (!document.getElementById("myea-launcher")) HOST[GLOBAL_KEY].open(); } catch (_) {}
+    try { if (!document.getElementById("ftt-nav-btn")) HOST[GLOBAL_KEY].open(); } catch (_) {}
     return;
   }
 
@@ -250,16 +250,17 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
    * 7. 样式
    * ============================================================ */
   const CSS = `
-#myea-launcher{
-  position:fixed;right:20px;bottom:20px;z-index:2147483000;
-  width:54px;height:54px;border-radius:50%;border:none;cursor:pointer;
-  background:#d9b969;color:#17212e;font:800 18px/1 system-ui,sans-serif;
-  box-shadow:0 8px 24px rgba(0,0,0,.5);
-  display:flex;align-items:center;justify-content:center;
-  transition:transform .15s ease;
+#ftt-nav-btn{
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  min-width:44px;min-height:44px;margin:4px 0;padding:6px 10px;
+  border:1px solid rgba(217,185,105,.55);border-radius:8px;cursor:pointer;
+  background:rgba(217,185,105,.12);color:#d9b969;
+  font:800 13px/1 system-ui,sans-serif;letter-spacing:.5px;
+  box-shadow:0 2px 10px rgba(0,0,0,.35);transition:background .15s ease,transform .15s ease;
 }
-#myea-launcher:hover{transform:scale(1.06);}
-#myea-panel{
+#ftt-nav-btn:hover{background:rgba(217,185,105,.24);transform:translateY(-1px);}
+#ftt-nav-btn.ftt-on{background:#d9b969;color:#17212e;}
+#ftt-panel{
   position:fixed;right:20px;bottom:86px;z-index:2147483000;
   width:420px;max-width:calc(100vw - 24px);max-height:78vh;
   display:flex;flex-direction:column;
@@ -269,18 +270,18 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
   font:13px/1.5 system-ui,sans-serif;overflow:hidden;
   backdrop-filter:blur(8px);
 }
-#myea-panel .myea-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.08);}
-#myea-panel .myea-title{font-weight:700;font-size:14px;color:#d9b969;letter-spacing:.2px;}
-#myea-panel .myea-title .myea-ver{font-size:11px;color:#7f8da0;font-weight:500;margin-left:6px;}
-#myea-panel .myea-close{background:none;border:none;color:#9aa7b8;font-size:20px;line-height:1;cursor:pointer;padding:0 4px;}
-#myea-panel .myea-close:hover{color:#ff727b;}
-#myea-panel .myea-tabs{display:flex;gap:4px;padding:6px 8px 0;border-bottom:1px solid rgba(255,255,255,.08);}
-#myea-panel .myea-tabs button{
+#ftt-panel .myea-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.08);}
+#ftt-panel .myea-title{font-weight:700;font-size:14px;color:#d9b969;letter-spacing:.2px;}
+#ftt-panel .myea-title .myea-ver{font-size:11px;color:#7f8da0;font-weight:500;margin-left:6px;}
+#ftt-panel .myea-close{background:none;border:none;color:#9aa7b8;font-size:20px;line-height:1;cursor:pointer;padding:0 4px;}
+#ftt-panel .myea-close:hover{color:#ff727b;}
+#ftt-panel .myea-tabs{display:flex;gap:4px;padding:6px 8px 0;border-bottom:1px solid rgba(255,255,255,.08);}
+#ftt-panel .myea-tabs button{
   flex:1;background:none;border:none;color:#9aa7b8;padding:8px 0;cursor:pointer;
   font:13px system-ui;border-radius:8px 8px 0 0;
 }
-#myea-panel .myea-tabs button.on{color:#d9b969;background:rgba(217,185,105,.12);font-weight:600;}
-#myea-panel .myea-body{padding:12px 14px;overflow:auto;flex:1;}
+#ftt-panel .myea-tabs button.on{color:#d9b969;background:rgba(217,185,105,.12);font-weight:600;}
+#ftt-panel .myea-body{padding:12px 14px;overflow:auto;flex:1;}
 .myra-mod{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06);}
 .myra-mod:last-child{border-bottom:none;}
 .myra-mod .myea-mod-info{flex:1;min-width:0;}
@@ -339,7 +340,6 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
     return node;
   }
 
-  let launcherEl = null;
   let panelEl = null;
   let panelOpen = false;
   let activeTab = "modules";
@@ -363,7 +363,15 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
     if (!panelEl) return;
     const body = panelEl.querySelector(".myea-body");
     body.innerHTML = "";
-    if (activeTab === "modules") renderModules(body);
+    const gallery = HOST.FcGallery || window.FcGallery;
+    if (activeTab === "gallery") {
+      if (gallery && typeof gallery.renderInto === "function") {
+        gallery.renderInto(body);
+      } else {
+        body.append(el("div", { class: "myea-empty", text: "图鉴模块未加载" }));
+      }
+    }
+    else if (activeTab === "modules") renderModules(body);
     else if (activeTab === "settings") renderSettings(body);
     else if (activeTab === "logs") renderLogs(body);
     else if (activeTab === "about") renderAbout(body);
@@ -458,19 +466,79 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
     );
   }
 
-  function mountUI() {
-    if (launcherEl && launcherEl.isConnected) return;
-    whenBody(() => {
-      launcherEl = el("button", { id: "myea-launcher", type: "button", title: "EA FC 辅助工具箱" }, "EA");
-      launcherEl.addEventListener("click", togglePanel);
-      document.body.append(launcherEl);
+  /* ---------------- 导航按钮注入器（FTT 按钮，插入主页按钮下方） ---------------- */
+  const NAV_BTN_ID = "ftt-nav-btn";
+  let navBtn = null;
+  let navObserver = null;
+  let navRetry = null;
 
-      panelEl = el("div", { id: "myea-panel" },
+  function findHomeButton() {
+    // 优先精确命中「主页 / Home」按钮，兼容左侧竖排导航与顶部横排导航
+    const exact = [
+      '[data-testid*="home" i]', '[aria-label="Home" i]', '[aria-label="主页" i]',
+      '[title="Home" i]', '[title="主页" i]', '.ut-navigation-button-control.home-btn',
+      '.ut-tab-bar-item.home', 'a[href*="home" i]'
+    ];
+    for (const sel of exact) {
+      try {
+        const n = document.querySelector(sel);
+        if (n && (n.offsetParent !== null || n.getClientRects().length)) return { el: n, sel };
+      } catch (_) {}
+    }
+    // 退到导航容器里的第一个按钮
+    const containers = [
+      '.ut-navigation-bar-view', '.ut-navigation-bar', '.ut-tab-bar-view',
+      '[class*="navigation-bar" i]', '[class*="side-nav" i]', '[class*="left-nav" i]', 'nav'
+    ];
+    for (const sel of containers) {
+      try {
+        const c = document.querySelector(sel);
+        if (!c) continue;
+        const b = c.querySelector('.ut-navigation-button-control, .ut-tab-bar-item, button, a');
+        if (b) return { el: b, sel: sel + " > first btn" };
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  function mountNavButton() {
+    if (navBtn && navBtn.isConnected) return true;
+    const existing = document.getElementById(NAV_BTN_ID);
+    if (existing) { navBtn = existing; return true; }
+    const anchor = findHomeButton();
+    if (!anchor || !anchor.el.parentNode) return false;
+    const b = el("button", { id: NAV_BTN_ID, type: "button", title: "FTT · EA FC 辅助工具箱" }, "FTT");
+    b.addEventListener("click", togglePanel);
+    // 插入主页按钮紧随其后：竖排导航即「下方」，横排导航即「右侧」
+    anchor.el.parentNode.insertBefore(b, anchor.el.nextElementSibling);
+    navBtn = b;
+    log("info", "FTT 导航按钮已挂载", { anchor: anchor.sel });
+    console.info("[FTT] 导航按钮已挂载到主页按钮下方", { anchor: anchor.sel });
+    return true;
+  }
+
+  function ensureNavButton() {
+    if (mountNavButton()) {
+      if (!navObserver && typeof MutationObserver === "function") {
+        navObserver = new MutationObserver(() => { mountNavButton(); });
+        navObserver.observe(document.documentElement || document.body, { childList: true, subtree: true });
+      }
+      if (!navRetry) navRetry = setInterval(() => { mountNavButton(); }, 3000);
+      return;
+    }
+    if (!navRetry) navRetry = setInterval(() => { if (mountNavButton()) { clearInterval(navRetry); navRetry = null; ensureNavButton(); } }, 800);
+  }
+
+  function mountUI() {
+    if (panelEl && panelEl.isConnected) return;
+    whenBody(() => {
+      panelEl = el("div", { id: "ftt-panel" },
         el("div", { class: "myea-head" },
-          el("div", { class: "myea-title" }, "EA FC 辅助工具箱", el("span", { class: "myea-ver", text: "v" + VERSION })),
+          el("div", { class: "myea-title" }, "FTT · EA FC 辅助工具箱", el("span", { class: "myea-ver", text: "v" + VERSION })),
           el("button", { class: "myea-close", type: "button", title: "关闭" }, "×")
         ),
         el("div", { class: "myea-tabs" },
+          tabBtn("gallery", "图鉴"),
           tabBtn("modules", "模块"),
           tabBtn("settings", "设置"),
           tabBtn("logs", "日志"),
@@ -481,7 +549,8 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
       panelEl.querySelector(".myea-close").addEventListener("click", closePanel);
       panelEl.style.display = "none";
       document.body.append(panelEl);
-      switchTab("modules");
+      switchTab("gallery");
+      ensureNavButton();
     });
   }
 
@@ -490,10 +559,12 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
     if (!panelEl) { mountUI(); }
     panelOpen = true;
     if (panelEl) panelEl.style.display = "flex";
+    if (navBtn) navBtn.classList.add("ftt-on");
     refresh();
   }
   function closePanel() {
     if (panelEl) panelEl.style.display = "none";
+    if (navBtn) navBtn.classList.remove("ftt-on");
     panelOpen = false;
   }
 
@@ -623,6 +694,7 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
 
   installRouteHooks();
   bus.on("route", maybeBoot);
+  bus.on("route", () => { if (booted) mountNavButton(); });
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", maybeBoot);
@@ -1351,6 +1423,7 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
 
   /* ---------------- UI ---------------- */
   let panel = null;
+  let embedHost = null; // 嵌入到 FTT 主面板时的容器；为空则用独立面板
   function el(tag, css, text) {
     const n = document.createElement(tag);
     if (css) n.style.cssText = css;
@@ -1373,8 +1446,9 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
   }
 
   function render() {
-    if (!panel) return;
-    panel.innerHTML = "";
+    const host = embedHost || panel;
+    if (!host) return;
+    host.innerHTML = "";
 
     /* 顶栏 */
     const bar = el("div", "display:flex;align-items:center;justify-content:space-between;margin-bottom:8px");
@@ -1382,7 +1456,7 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
     const x = el("button", `background:none;border:none;color:${C.muted};cursor:pointer;font-size:18px`, "×");
     x.onclick = close;
     bar.append(x);
-    panel.append(bar);
+    host.append(bar);
 
     /* 数据状态栏 */
     const meta = el("div", `color:${C.muted};font-size:11px;line-height:1.6;margin-bottom:8px`);
@@ -1393,15 +1467,15 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
       meta.append(`目录 v${c.version || "?"} · 采集 ${c.capturedAt || "?"} · ${state.data.sets.length} 套装 · 生成 ${(state.data.generatedAt || "").slice(0, 10)}`);
       if (state.error) meta.append(el("div", `color:${C.warn}`, state.error));
     }
-    panel.append(meta);
+    host.append(meta);
 
     if (state.status !== "ready") {
       const actions = el("div", "display:flex;gap:8px;margin-top:10px");
       const retry = el("button", btnCss(true), "重新加载 / 刷新数据");
       retry.onclick = () => { loadData(true).then(render).catch(render); };
       actions.append(retry);
-      panel.append(actions);
-      if (state.status === "error") panel.append(el("div", `color:${C.muted};font-size:11px;margin-top:8px`, "提示：数据集发布在 fut.lichengxi.top/data/gallery-fc27.json，若站点尚未上传会 404。"));
+      host.append(actions);
+      if (state.status === "error") host.append(el("div", `color:${C.muted};font-size:11px;margin-top:8px`, "提示：数据集发布在 fut.lichengxi.top/data/gallery-fc27.json，若站点尚未上传会 404。"));
       return;
     }
 
@@ -1418,7 +1492,7 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
       chip("已达成", `${s.done} / ${s.sets}`),
       chip("已收集球员", String(s.collected))
     );
-    panel.append(stat);
+    host.append(stat);
 
     /* 工具条 */
     const tools = el("div", "display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center");
@@ -1432,7 +1506,7 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
     search.placeholder = "搜索俱乐部/套装名"; search.value = state.query;
     search.oninput = () => { state.query = search.value; renderList(); };
     tools.append(cat, search);
-    panel.append(tools);
+    host.append(tools);
 
     const tools2 = el("div", "display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center");
     const file = el("input", "display:none"); file.type = "file"; file.accept = ".json";
@@ -1454,21 +1528,22 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
       tools2.append(clr);
     }
     tools2.append(file);
-    panel.append(tools2);
+    host.append(tools2);
 
     if (state.user) {
-      panel.append(el("div", `color:${C.muted};font-size:11px;margin-bottom:8px`,
+      host.append(el("div", `color:${C.muted};font-size:11px;margin-bottom:8px`,
         `已导入：${state.user.source || "?"} · ${new Date(state.user.importedAt).toLocaleString()} · 进度 ${Object.keys(state.user.progress || {}).length} 套`));
     }
 
     const listHost = el("div", "");
     listHost.id = "myea-gallery-list";
-    panel.append(listHost);
+    host.append(listHost);
     renderList();
   }
 
   function renderList() {
-    const host = panel && panel.querySelector("#myea-gallery-list");
+    const root = embedHost || panel;
+    const host = root && root.querySelector("#myea-gallery-list");
     if (!host) return;
     host.innerHTML = "";
     const rows = filtered();
@@ -1554,10 +1629,21 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
     if (!state.data) loadData(false).then(render).catch(render);
   }
 
-  function close() { if (panel) { panel.remove(); panel = null; } }
-  function isOpen() { return !!panel; }
+  /** 嵌入到外部容器（例如 FTT 主面板）渲染，不再新建独立浮窗 */
+  function renderInto(host) {
+    embedHost = host || null;
+    if (!embedHost) return;
+    render();
+    if (!state.data) loadData(false).then(render).catch(render);
+  }
 
-  const api = { open, close, isOpen, loadData, setData, importText, clearUser, state, DATA_URL };
+  function close() {
+    embedHost = null;
+    if (panel) { panel.remove(); panel = null; }
+  }
+  function isOpen() { return !!panel || !!embedHost; }
+
+  const api = { open, close, isOpen, renderInto, loadData, setData, importText, clearUser, state, DATA_URL };
   window.FcGallery = api;
   if (window !== HOST) { try { HOST.FcGallery = api; } catch (_) {} }
 })();
@@ -1570,23 +1656,6 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
   const HOST = (typeof unsafeWindow !== "undefined" && unsafeWindow) || window;
   let registered = false;
 
-  function makeButton(id, text, bottom, title, onClick) {
-    const btn = document.createElement("button");
-    btn.id = id;
-    btn.type = "button";
-    btn.textContent = text;
-    btn.title = title;
-    btn.style.cssText = [
-      "position:fixed", "right:20px", "bottom:" + bottom + "px", "z-index:2147483000",
-      "width:54px", "height:54px", "border-radius:50%", "border:none", "cursor:pointer",
-      "background:#2a3645", "color:#d9b969", "font:800 14px/1 system-ui,sans-serif",
-      "box-shadow:0 8px 24px rgba(0,0,0,.5)"
-    ].join(";") + ";";
-    btn.addEventListener("click", onClick);
-    (document.body || document.documentElement).append(btn);
-    return btn;
-  }
-
   function attach() {
     if (registered) return true;
     const api = HOST.__MY_EA_TOOLKIT__ || window.__MY_EA_TOOLKIT__;
@@ -1595,54 +1664,36 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
     const gallery = window.FcGallery || HOST.FcGallery;
     if (api.modules.get("sbc-solver") && api.modules.get("gallery")) { registered = true; return true; }
 
-    // ── 模块 1：SBC 阵容求解器 ────────────────────────────────────
+    // ── 模块 1：SBC 阵容求解器（保留 API，暂不挂载独立 UI） ──────────
     if (solver && !api.modules.get("sbc-solver")) {
-      let btn = null;
       api.register({
         id: "sbc-solver",
         name: "SBC 阵容求解器",
-        description: "本地求解 SBC 阵容：预算 + 化学 + 位置适配 + 锁定/排除。内置 46 人示例库存，可用 FcSbcSolver.setInventory() 注入真实库存。",
+        description: "本地求解 SBC 阵容。控制台可通过 FcSbcSolver.solve() / open() 调用，后续将接入 FTT 面板标签。",
         defaultEnabled: true,
-        start(ctx) {
-          if (!btn) btn = makeButton("myea-sbc-btn", "SBC", 150, "打开 SBC 阵容求解器",
-            () => { solver.isOpen() ? solver.close() : solver.open(); });
-          ctx.log("info", "SBC 求解器已启用");
-        },
-        stop(ctx) {
-          try { solver.close(); } catch (_) {}
-          if (btn) { btn.remove(); btn = null; }
-          ctx.log("info", "SBC 求解器已停用");
-        }
+        start(ctx) { ctx.log("info", "SBC 求解器已就绪（API: FcSbcSolver）"); },
+        stop(ctx) { try { solver.close(); } catch (_) {} ctx.log("info", "SBC 求解器已停用"); }
       });
       if (api.config.isEnabled("sbc-solver")) api.modules.enable("sbc-solver");
     }
 
-    // ── 模块 2：图鉴（收集 + 代币进度） ───────────────────────────
+    // ── 模块 2：图鉴（嵌入 FTT 主面板「图鉴」标签） ────────────────
     if (gallery && !api.modules.get("gallery")) {
-      let btn = null;
       api.register({
         id: "gallery",
         name: "FC27 图鉴",
         description: "读取 fut.lichengxi.top/data/gallery-fc27.json 的 13 分类 / 257 套装数据，展示等级·代币·参考成本；可导入 FCtools 的 storage.json 显示个人收集进度。",
         defaultEnabled: true,
-        start(ctx) {
-          if (!btn) btn = makeButton("myea-gallery-btn", "图鉴", 214, "打开 FC27 图鉴",
-            () => { gallery.isOpen() ? gallery.close() : gallery.open(); });
-          ctx.log("info", "图鉴模块已启用");
-        },
-        stop(ctx) {
-          try { gallery.close(); } catch (_) {}
-          if (btn) { btn.remove(); btn = null; }
-          ctx.log("info", "图鉴模块已停用");
-        }
+        start(ctx) { ctx.log("info", "图鉴模块已就绪（FTT 面板「图鉴」标签）"); },
+        stop(ctx) { try { gallery.close(); } catch (_) {} ctx.log("info", "图鉴模块已停用"); }
       });
       if (api.config.isEnabled("gallery")) api.modules.enable("gallery");
     }
 
     registered = true;
-    console.info("[EA工具箱] 已注册模块:", api.modules.list().map(m => m.id),
+    console.info("[FTT] 已注册模块:", api.modules.list().map(m => m.id),
       "| 运行中:", api.modules.list().filter(m => api.modules.isRunning(m.id)).map(m => m.id),
-      "| EA按钮:", !!document.getElementById("myea-launcher"));
+      "| FTT导航按钮:", !!document.getElementById("ftt-nav-btn"));
     return true;
   }
 
