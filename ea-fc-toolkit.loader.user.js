@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         EA FC Web App 辅助工具箱（云加载器）
 // @namespace    https://fut.lichengxi.top/
-// @version      0.3.0
+// @version      0.3.1
 // @description  薄壳接入：全部业务逻辑通过 @require 从 fut.lichengxi.top 加载，更新功能只需改云端 ea-fc-toolkit.js，本脚本无需改动。仅作用于 EA FC FUT Web App。
 // @author       WorkBuddy
 // @match        https://www.ea.com/*
@@ -11,7 +11,7 @@
 // @grant        GM_deleteValue
 // @grant        GM_addStyle
 // @grant        unsafeWindow
-// @require      https://fut.lichengxi.top/ea-fc-toolkit.js
+// @require      https://fut.lichengxi.top/ea-fc-toolkit.js?v=0.3.1
 // @run-at       document-idle
 // @noframes
 // ==/UserScript==
@@ -33,10 +33,22 @@
 
   // 页面真实 window（@grant 沙箱下 window 是代理，unsafeWindow 才是页面 window）
   const host = (typeof unsafeWindow !== "undefined" && unsafeWindow) || window;
-  const api = host.__MY_EA_TOOLKIT__;
+  const api = host.__MY_EA_TOOLKIT__ || window.__MY_EA_TOOLKIT__;
 
-  // 非 EA Web App 页面（或云端逻辑未就绪）时静默退出
-  if (!api) return;
+  // 诊断信息：便于在控制台快速确认脚本是否运行、云端逻辑是否注入成功
+  console.info("[EA工具箱 loader] v0.3.1", {
+    url: location.href,
+    api: !!api,
+    solver: !!(host.FcSbcSolver || window.FcSbcSolver),
+    gallery: !!(host.FcGallery || window.FcGallery),
+    launcher: !!document.getElementById("myea-launcher")
+  });
+
+  // 云端逻辑未就绪：给出明确提示，而不是静默退出
+  if (!api) {
+    console.warn("[EA工具箱] 云端逻辑未加载（__MY_EA_TOOLKIT__ 缺失）。请检查 @require 是否能访问 https://fut.lichengxi.top/ea-fc-toolkit.js?v=0.3.1，或在油猴脚本页点“检查更新”清空缓存后重开 EA Web App。");
+    return;
+  }
 
   try {
     if (typeof GM_registerMenuCommand === "function") {
