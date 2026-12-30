@@ -1,7 +1,7 @@
 /*!
  * EA FC Web App 辅助工具箱 —— 云端逻辑文件（供油猴 @require 加载）
  * 站点: https://fut.lichengxi.top/ea-fc-toolkit.js
- * 版本: 0.3.0
+ * 版本: 0.3.1
  * 生成: node build-hosted.js（由 ea-fc-toolkit.user.js + fc-sbc-solver.user.js + fc-gallery.module.js 合成，请勿手改）
  * 说明: 纯本地运行，不向任何服务器发送数据；不绕过任何登录或付费墙。
  */
@@ -11,12 +11,16 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
 (function () {
   "use strict";
 
-  const VERSION = "0.3.0";
+  const VERSION = "0.3.1";
   // 沙箱（@grant GM_*）里 window 是代理，unsafeWindow 才是页面真实 window；
   // 用 HOST 统一承载全局标记/对外 API，页面控制台才能直接访问。
   const HOST = (typeof unsafeWindow !== "undefined" && unsafeWindow) || window;
   const GLOBAL_KEY = "__MY_EA_TOOLKIT__";
-  if (HOST[GLOBAL_KEY]) return; // 防止重复注入
+  if (HOST[GLOBAL_KEY]) {
+    // 已有实例：兼容旧版残留导致按钮未挂载的情况，补挂一次 UI
+    try { if (!document.getElementById("myea-launcher")) HOST[GLOBAL_KEY].open(); } catch (_) {}
+    return;
+  }
 
   const PREFIX = "myea.";
 
