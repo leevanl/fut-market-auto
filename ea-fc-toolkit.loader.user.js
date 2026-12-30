@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FTT · EA FC 辅助工具箱（云加载器）
 // @namespace    https://fut.lichengxi.top/
-// @version      0.4.0
+// @version      0.4.1
 // @description  FTT：全部业务通过 @require 从 fut.lichengxi.top 加载，入口嵌入 EA 主页按钮下方，无悬浮球。仅作用于 EA FC FUT Web App。
 // @author       WorkBuddy
 // @match        https://www.ea.com/*
@@ -11,7 +11,7 @@
 // @grant        GM_deleteValue
 // @grant        GM_addStyle
 // @grant        unsafeWindow
-// @require      https://fut.lichengxi.top/ea-fc-toolkit.js?v=0.4.0
+// @require      https://fut.lichengxi.top/ea-fc-toolkit.js?v=0.4.1
 // @run-at       document-idle
 // @noframes
 // ==/UserScript==
@@ -32,7 +32,7 @@
   const api = host.__MY_EA_TOOLKIT__ || window.__MY_EA_TOOLKIT__;
 
   // 诊断信息：便于在控制台快速确认脚本是否运行、云端逻辑与 FTT 导航按钮是否就绪
-  console.info("[FTT loader] v0.4.0", {
+  console.info("[FTT loader] v0.4.1", {
     url: location.href,
     api: !!api,
     gallery: !!(host.FcGallery || window.FcGallery),
@@ -41,7 +41,7 @@
 
   // 云端逻辑未就绪：给出明确提示，而不是静默退出
   if (!api) {
-    console.warn("[FTT] 云端逻辑未加载（__MY_EA_TOOLKIT__ 缺失）。请检查 @require 是否能访问 https://fut.lichengxi.top/ea-fc-toolkit.js?v=0.4.0，或在油猴脚本页点“检查更新”清空缓存后重开 EA Web App。");
+    console.warn("[FTT] 云端逻辑未加载（__MY_EA_TOOLKIT__ 缺失）。请检查 @require 是否能访问 https://fut.lichengxi.top/ea-fc-toolkit.js?v=0.4.1，或在油猴脚本页点“检查更新”清空缓存后重开 EA Web App。");
     return;
   }
 
