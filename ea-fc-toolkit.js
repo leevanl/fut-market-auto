@@ -1,7 +1,7 @@
 /*!
  * FTT —— EA FC Web App 辅助工具箱云端逻辑文件（供油猴 @require 加载）
  * 站点: https://fut.lichengxi.top/ea-fc-toolkit.js
- * 版本: 0.4.0
+ * 版本: 0.4.1
  * 生成: node build-hosted.js（由 ea-fc-toolkit.user.js + fc-sbc-solver.user.js + fc-gallery.module.js 合成，请勿手改）
  * 说明: 纯本地运行，不向任何服务器发送数据；不绕过任何登录或付费墙。
  */
@@ -11,7 +11,7 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
 (function () {
   "use strict";
 
-  const VERSION = "0.4.0";
+  const VERSION = "0.4.1";
   // 沙箱（@grant GM_*）里 window 是代理，unsafeWindow 才是页面真实 window；
   // 用 HOST 统一承载全局标记/对外 API，页面控制台才能直接访问。
   const HOST = (typeof unsafeWindow !== "undefined" && unsafeWindow) || window;
@@ -362,13 +362,24 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
   function refresh() {
     if (!panelEl) return;
     const body = panelEl.querySelector(".myea-body");
-    body.innerHTML = "";
     const gallery = HOST.FcGallery || window.FcGallery;
+    const solver = HOST.FcSbcSolver || window.FcSbcSolver;
+    // 先解除所有嵌入模块的宿主绑定：避免图鉴异步 fetch 完成后把内容重绘到已切走的标签
+    if (gallery && typeof gallery.renderInto === "function") gallery.renderInto(null);
+    if (solver && typeof solver.renderInto === "function") solver.renderInto(null);
+    body.innerHTML = "";
     if (activeTab === "gallery") {
       if (gallery && typeof gallery.renderInto === "function") {
         gallery.renderInto(body);
       } else {
         body.append(el("div", { class: "myea-empty", text: "图鉴模块未加载" }));
+      }
+    }
+    else if (activeTab === "sbc") {
+      if (solver && typeof solver.renderInto === "function") {
+        solver.renderInto(body);
+      } else {
+        body.append(el("div", { class: "myea-empty", text: "SBC 求解器未加载" }));
       }
     }
     else if (activeTab === "modules") renderModules(body);
@@ -539,6 +550,7 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
         ),
         el("div", { class: "myea-tabs" },
           tabBtn("gallery", "图鉴"),
+          tabBtn("sbc", "SBC"),
           tabBtn("modules", "模块"),
           tabBtn("settings", "设置"),
           tabBtn("logs", "日志"),
@@ -1112,6 +1124,7 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
    * 5. UI 面板
    * ============================================================ */
   let panel = null;
+  let embedHost = null; // 嵌入到 FTT 主面板时的容器；为空则用独立面板
   function el(tag, css, text) {
     const n = document.createElement(tag);
     if (css) n.style.cssText = css;
@@ -1166,16 +1179,17 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
     host.append(table);
   }
 
-  function buildPanel() {
-    const p = el("div", `position:fixed;right:16px;top:16px;width:430px;max-height:88vh;overflow:auto;z-index:2147483647;
-      background:${C.bg};color:${C.text};border:1px solid ${C.border};border-radius:12px;padding:14px;
-      box-shadow:0 12px 36px #0008;font:13px system-ui;backdrop-filter:blur(6px)`);
-    const bar = el("div", "display:flex;align-items:center;justify-content:space-between;margin-bottom:10px");
-    bar.append(el("div", "", "FC SBC 阵容求解器 · 本地版"));
-    const close = el("button", `background:none;border:none;color:${C.muted};cursor:pointer;font-size:18px`, "×");
-    close.onclick = () => { p.remove(); panel = null; };
-    bar.append(close);
-    p.append(bar);
+  /** 构建求解器内容（无 fixed 外壳），embedded=true 时省略自有标题栏/关闭按钮 */
+  function buildContent(embedded) {
+    const p = el("div", "font:13px system-ui");
+    if (!embedded) {
+      const bar = el("div", "display:flex;align-items:center;justify-content:space-between;margin-bottom:10px");
+      bar.append(el("div", `color:${C.gold};font-weight:700`, "FC SBC 阵容求解器 · 本地版"));
+      const close = el("button", `background:none;border:none;color:${C.muted};cursor:pointer;font-size:18px`, "×");
+      close.onclick = closePanel;
+      bar.append(close);
+      p.append(bar);
+    }
 
     const form = el("div", "display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px");
     const field = (label, type, value, key) => {
@@ -1235,9 +1249,35 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
       }
     };
 
+    return { root: p, run };
+  }
+
+  function closePanel() {
+    if (panel) { panel.remove(); panel = null; }
+    embedHost = null;
+  }
+
+  /** 渲染到独立浮窗（兼容旧 open() 调用） */
+  function buildPanel() {
+    const p = el("div", `position:fixed;right:16px;top:16px;width:430px;max-height:88vh;overflow:auto;z-index:2147483647;
+      background:${C.bg};color:${C.text};border:1px solid ${C.border};border-radius:12px;padding:14px;
+      box-shadow:0 12px 36px #0008;font:13px system-ui;backdrop-filter:blur(6px)`);
+    const { root, run } = buildContent(false);
+    p.append(root);
     document.body.append(p);
     panel = p;
     run.click(); // 首次打开即自动求解一次，便于直接看到效果
+  }
+
+  /** 嵌入到 FTT 主面板容器（与 FcGallery.renderInto 一致） */
+  function renderInto(host) {
+    embedHost = host || null;
+    if (!embedHost) return;
+    embedHost.innerHTML = "";
+    const { root, run } = buildContent(true);
+    embedHost.append(root);
+    panel = null;
+    run.click();
   }
 
   /* ============================================================
@@ -1255,11 +1295,13 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
       if (!Array.isArray(players)) throw new Error("inventory must be an array");
       CURRENT_INVENTORY = players.map((p, i) => Object.assign({ id: p.id || "p" + i, altPositions: [], source: "club", loan: false }, p));
       if (panel) panel.remove(), (panel = null);
+      if (embedHost) renderInto(embedHost);
       return CURRENT_INVENTORY.length;
     },
-    open: () => { if (!panel) buildPanel(); },
-    close: () => { if (panel) { panel.remove(); panel = null; } },
-    isOpen: () => !!panel
+    open: () => { if (embedHost) renderInto(embedHost); else if (!panel) buildPanel(); },
+    close: closePanel,
+    isOpen: () => !!panel || !!embedHost,
+    renderInto
   });
 
   // 独立安装（本地单文件）时在 EA/FUTBIN 页面自动挂载；
@@ -1664,14 +1706,14 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
     const gallery = window.FcGallery || HOST.FcGallery;
     if (api.modules.get("sbc-solver") && api.modules.get("gallery")) { registered = true; return true; }
 
-    // ── 模块 1：SBC 阵容求解器（保留 API，暂不挂载独立 UI） ──────────
+    // ── 模块 1：SBC 阵容求解器（嵌入 FTT 主面板「SBC」标签） ───────
     if (solver && !api.modules.get("sbc-solver")) {
       api.register({
         id: "sbc-solver",
         name: "SBC 阵容求解器",
-        description: "本地求解 SBC 阵容。控制台可通过 FcSbcSolver.solve() / open() 调用，后续将接入 FTT 面板标签。",
+        description: "本地求解 SBC 阵容：预算 + 化学 + 位置适配 + 锁定/排除。在 FTT 面板「SBC」标签直接使用，也可用 FcSbcSolver.setInventory() 注入真实库存。",
         defaultEnabled: true,
-        start(ctx) { ctx.log("info", "SBC 求解器已就绪（API: FcSbcSolver）"); },
+        start(ctx) { ctx.log("info", "SBC 求解器已就绪（FTT 面板「SBC」标签）"); },
         stop(ctx) { try { solver.close(); } catch (_) {} ctx.log("info", "SBC 求解器已停用"); }
       });
       if (api.config.isEnabled("sbc-solver")) api.modules.enable("sbc-solver");
