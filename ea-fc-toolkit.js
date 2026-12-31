@@ -1,8 +1,8 @@
 /*!
  * FTT —— EA FC Web App 辅助工具箱云端逻辑文件（供油猴 @require 加载）
  * 站点: https://fut.lichengxi.top/ea-fc-toolkit.js
- * 版本: 0.5.0
- * 生成: node build-hosted.js（由 ea-fc-toolkit.user.js + fc-sbc-solver.user.js + fc-gallery.module.js 合成，请勿手改）
+ * 版本: 0.7.0
+ * 生成: node build-hosted.js（由框架 + 7 个模块源码合成，请勿手改）
  * 说明: 纯本地运行，不向任何服务器发送数据；不绕过任何登录或付费墙。
  */
 // 由工具箱模块启停控制求解器 UI，禁止求解器在加载时自行挂载面板
@@ -11,7 +11,7 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
 (function () {
   "use strict";
 
-  const VERSION = "0.5.0";
+  const VERSION = "0.7.0";
   // 沙箱（@grant GM_*）里 window 是代理，unsafeWindow 才是页面真实 window；
   // 用 HOST 统一承载全局标记/对外 API，页面控制台才能直接访问。
   const HOST = (typeof unsafeWindow !== "undefined" && unsafeWindow) || window;
@@ -247,6 +247,28 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
   };
 
   /* ============================================================
+   * 6b. 功能标签注册表（逐一开发的功能通过 registerFeature 接入）
+   * 每个功能：{ id, label, icon, desc, ready, renderInto(host), moduleId }
+   * 首页功能卡片与主面板标签都由此表动态生成，新增功能无需改框架核心。
+   * ============================================================ */
+  const features = new Map();
+  const roadmap = [
+    { icon: "卡", name: "卡面增强", desc: "价格/来源标签与 Meta 等级徽章（规划中）" }
+  ];
+  const FeatureRegistry = {
+    register(def) {
+      if (!def || !def.id) throw new Error("功能缺少 id");
+      features.set(def.id, def);
+      log("debug", "已注册功能标签: " + def.id);
+      // 若面板已挂载，即时重建标签栏
+      if (panelEl) renderTabs();
+      return def;
+    },
+    get(id) { return features.get(id); },
+    list() { return Array.from(features.values()); }
+  };
+
+  /* ============================================================
    * 7. 样式
    * ============================================================ */
   const CSS = `
@@ -390,43 +412,38 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
   function refresh() {
     if (!panelEl) return;
     const body = panelEl.querySelector(".myea-body");
+    // 先解除所有嵌入模块的宿主绑定：避免异步 fetch 完成后把内容重绘到已切走的标签
+    for (const f of features.values()) {
+      if (f && typeof f.renderInto === "function") f.renderInto(null);
+    }
     const gallery = HOST.FcGallery || window.FcGallery;
     const solver = HOST.FcSbcSolver || window.FcSbcSolver;
-    // 先解除所有嵌入模块的宿主绑定：避免图鉴异步 fetch 完成后把内容重绘到已切走的标签
     if (gallery && typeof gallery.renderInto === "function") gallery.renderInto(null);
     if (solver && typeof solver.renderInto === "function") solver.renderInto(null);
     body.innerHTML = "";
     if (activeTab === "home") renderHome(body);
-    else if (activeTab === "gallery") {
-      if (gallery && typeof gallery.renderInto === "function") {
-        gallery.renderInto(body);
-      } else {
-        body.append(el("div", { class: "myea-empty", text: "图鉴模块未加载" }));
-      }
-    }
-    else if (activeTab === "sbc") {
-      if (solver && typeof solver.renderInto === "function") {
-        solver.renderInto(body);
-      } else {
-        body.append(el("div", { class: "myea-empty", text: "SBC 求解器未加载" }));
-      }
-    }
     else if (activeTab === "modules") renderModules(body);
     else if (activeTab === "settings") renderSettings(body);
     else if (activeTab === "logs") renderLogs(body);
     else if (activeTab === "about") renderAbout(body);
+    else {
+      const f = features.get(activeTab);
+      if (f && typeof f.renderInto === "function") {
+        f.renderInto(body);
+      } else {
+        body.append(el("div", { class: "myea-empty", text: (f ? f.label || f.id : activeTab) + " 模块未加载" }));
+      }
+    }
   }
 
   function renderHome(body) {
-    const features = [
-      { tag: "gallery", icon: "图", name: "FC27 图鉴", desc: "257 套装 · 分类/搜索 · 等级成本 · 导入进度算代币", ready: true },
-      { tag: "sbc", icon: "S", name: "SBC 阵容求解", desc: "预算 + 化学 + 位置适配 · 本地求解最优阵容", ready: true },
-      { tag: "evolutions", icon: "进", name: "球员进化", desc: "进化目录与条件匹配（规划中）", ready: false },
-      { tag: "market", icon: "市", name: "转会市场", desc: "评分档行情与扫货辅助（规划中）", ready: false }
-    ];
+    const cards = FeatureRegistry.list().map(f => ({
+      tag: f.id, icon: f.icon || "F", name: f.label || f.name || f.id,
+      desc: f.desc || "", ready: true
+    })).concat(roadmap.map(r => ({ ...r, ready: false })));
     body.append(el("div", { class: "ftt-home-sec", text: "功能块" }));
     const grid = el("div", { class: "ftt-cards" });
-    for (const f of features) {
+    for (const f of cards) {
       const card = el("div", { class: "ftt-card" + (f.ready ? "" : " off") },
         el("div", { class: "ic", text: f.icon }),
         el("div", { class: "nm", text: f.name }),
@@ -673,6 +690,20 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
     } catch (_) {}
   }
 
+  function renderTabs() {
+    if (!panelEl) return;
+    const bar = panelEl.querySelector(".myea-tabs");
+    if (!bar) return;
+    bar.innerHTML = "";
+    bar.append(tabBtn("home", "首页"));
+    for (const f of FeatureRegistry.list()) bar.append(tabBtn(f.id, f.label || f.name || f.id));
+    bar.append(tabBtn("modules", "模块"));
+    bar.append(tabBtn("settings", "设置"));
+    bar.append(tabBtn("logs", "日志"));
+    bar.append(tabBtn("about", "关于"));
+    bar.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.tab === activeTab));
+  }
+
   function mountUI() {
     if (panelEl && panelEl.isConnected) return;
     whenBody(() => {
@@ -685,17 +716,10 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
           ),
           el("button", { class: "myea-close", type: "button", title: "返回 EA Web App" }, "返回 EA")
         ),
-        el("div", { class: "myea-tabs" },
-          tabBtn("home", "首页"),
-          tabBtn("gallery", "图鉴"),
-          tabBtn("sbc", "SBC"),
-          tabBtn("modules", "模块"),
-          tabBtn("settings", "设置"),
-          tabBtn("logs", "日志"),
-          tabBtn("about", "关于")
-        ),
+        el("div", { class: "myea-tabs" }),
         el("div", { class: "myea-body" })
       );
+      renderTabs();
       panelEl.querySelector(".myea-close").addEventListener("click", closePanel);
       panelEl.style.display = "none";
       (findContentHost() || document.body).append(panelEl);
@@ -843,6 +867,8 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
     const api = Object.freeze({
       version: VERSION,
       register: ModuleManager.register,
+      registerFeature: FeatureRegistry.register,
+      features: FeatureRegistry,
       modules: ModuleManager,
       config: Config,
       store: Store,
@@ -1855,12 +1881,1466 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
 })();
 
 /* =============================================================
- * 模块注册胶水：把模块挂到工具箱模块系统
+ * 模块源码 3：图鉴等级目标规划器
+ * ============================================================= */
+(function () {
+  "use strict";
+  if (window.FcGalleryPlanner) return;
+
+  const HOST = (typeof unsafeWindow !== "undefined" && unsafeWindow) || window;
+  const C = {
+    gold: "#d9b969", text: "#eef3f8", muted: "#93a4b8", input: "#1c2836",
+    panel: "#18283a", border: "rgba(255,255,255,.10)", ok: "#5fd38a", warn: "#f0c674", bad: "#ff727b"
+  };
+  const GRADE_ORDER = ["D", "C", "B", "A", "S"];
+  const GRADE_COLOR = { S: "#f0c674", A: "#e0785c", B: "#7fb0d9", C: "#8b98a9", D: "#6f7d90" };
+
+  const state = {
+    slug: null,
+    target: "B",
+    platform: "pc",
+    view: "set", // set | value
+    query: ""
+  };
+
+  const store = {
+    get(key, def) {
+      try { const raw = localStorage.getItem(key); return raw == null ? def : JSON.parse(raw); } catch (_) { return def; }
+    },
+    set(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {} }
+  };
+
+  function el(tag, css, text) {
+    const n = document.createElement(tag);
+    if (css) n.style.cssText = css;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function btnCss(primary, active) {
+    return `background:${primary ? C.gold : "transparent"};color:${primary ? "#17212e" : active ? C.gold : C.muted};` +
+      `border:1px solid ${active ? C.gold : C.border};border-radius:6px;padding:5px 10px;cursor:pointer;font:${primary ? "700" : "500"} 12px system-ui`;
+  }
+  const fmt = n => (typeof n === "number" ? Math.round(n).toLocaleString() : "—");
+
+  function gstate() { return (window.FcGallery || HOST.FcGallery || {}).state || {}; }
+  function data() { return gstate().data || null; }
+  function user() { return gstate().user || {}; }
+  function progress(slug) { const u = user(); return (u.progress && u.progress[slug]) || null; }
+  function gradeIdx(g) { const i = GRADE_ORDER.indexOf(g); return i < 0 ? -1 : i; }
+
+  /** 套装在指定等级下的完整阶梯（分数/代币/成本/每代币成本） */
+  function ladder(set) {
+    const plat = state.platform;
+    const grades = set.grades || [];
+    const tiers = (set.ref && set.ref.tiers) || [];
+    const rows = [];
+    let cumTokens = 0;
+    for (let i = 0; i < grades.length; i++) {
+      const g = grades[i];
+      cumTokens += g.tokens || 0;
+      const tier = tiers.find(t => t.g === g.g) || null;
+      const cost = tier && tier.costs && tier.costs[plat];
+      const price = cost && typeof cost.price === "number" ? cost.price : null;
+      const status = cost ? cost.status : null;
+      rows.push({
+        g: g.g, score: g.score || 0, token: g.tokens || 0, cumTokens,
+        price, status, count: cost ? cost.count : (tier ? tier.count : null),
+        costPerToken: (price != null && cumTokens > 0) ? price / cumTokens : null
+      });
+    }
+    return rows;
+  }
+
+  /** 计算选中的套装+目标等级的规划摘要 */
+  function plan(set, targetGrade) {
+    const rows = ladder(set);
+    const tIdx = gradeIdx(targetGrade);
+    const row = rows.find(r => r.g === targetGrade) || rows[rows.length - 1];
+    const p = progress(set.slug);
+    const curIdx = gradeIdx(p && p.grade);
+    const curScore = p && typeof p.score === "number" ? p.score : 0;
+    const gap = Math.max(0, (row ? row.score : 0) - curScore);
+    // 增量成本：从当前等级到目标等级
+    const curRow = curIdx >= 0 ? rows.find(r => r.g === GRADE_ORDER[curIdx]) : null;
+    const incPrice = (row && row.price != null)
+      ? (curRow && curRow.price != null ? Math.max(0, row.price - curRow.price) : row.price)
+      : null;
+    const incTokens = row ? Math.max(0, row.cumTokens - (curRow ? curRow.cumTokens : 0)) : 0;
+    return {
+      set, targetGrade, row, rows, p, curScore, gap,
+      incPrice, incTokens,
+      incCostPerToken: (incPrice != null && incTokens > 0) ? incPrice / incTokens : null,
+      tIdx
+    };
+  }
+
+  /** 全站性价比榜单：每个套装每个「有代币增量」的等级作为一个候选 */
+  function valueRanking() {
+    const d = data();
+    if (!d || !Array.isArray(d.sets)) return [];
+    const out = [];
+    for (const s of d.sets) {
+      const rows = ladder(s);
+      const p = progress(s.slug);
+      const curIdx = gradeIdx(p && p.grade);
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        if (r.token <= 0 || r.price == null || r.status !== "feasible") continue;
+        const prev = i > 0 ? rows[i - 1] : null;
+        const incPrice = r.price - (prev && prev.price != null ? prev.price : 0);
+        const incTokens = r.token;
+        const perToken = incTokens > 0 ? incPrice / incTokens : null;
+        if (perToken == null) continue;
+        out.push({
+          set: s, grade: r.g, incPrice, incTokens, perToken,
+          cumTokens: r.cumTokens, cumPrice: r.price,
+          done: curIdx >= i
+        });
+      }
+    }
+    out.sort((a, b) => a.perToken - b.perToken);
+    return out;
+  }
+
+  let host = null;
+  function render() {
+    if (!host) return;
+    host.innerHTML = "";
+    const d = data();
+    if (!d || !Array.isArray(d.sets)) {
+      host.append(el("div", `color:${C.muted};font-size:12px;padding:16px 0`,
+        "图鉴数据尚未加载，请先在「图鉴」标签等待数据集就绪后再使用规划器。"));
+      return;
+    }
+
+    /* 顶栏 */
+    const bar = el("div", "display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;flex-wrap:wrap;gap:8px");
+    bar.append(el("div", `font-weight:700;color:${C.gold}`, "图鉴等级目标规划器"));
+    const tabs = el("div", "display:flex;gap:6px");
+    const bSet = el("button", btnCss(false, state.view === "set"), "套装规划");
+    bSet.onclick = () => { state.view = "set"; render(); };
+    const bVal = el("button", btnCss(false, state.view === "value"), "刷代币性价比榜");
+    bVal.onclick = () => { state.view = "value"; render(); };
+    tabs.append(bSet, bVal);
+    bar.append(tabs);
+    host.append(bar);
+    host.append(el("div", `color:${C.muted};font-size:11px;line-height:1.6;margin-bottom:12px`,
+      "依据 fut.lichengxi.top 归一化的等级分数线与 PC/PS 参考成本，计算冲击各等级所需分数、代币与金币成本。导入 FCtools storage.json 后可显示个人进度与分差。仅本地计算，不自动购买。"));
+
+    if (state.view === "value") renderRanking(host);
+    else renderSetPlanner(host, d);
+  }
+
+  function renderSetPlanner(root, d) {
+    /* 平台切换 */
+    const platRow = el("div", "display:flex;gap:6px;align-items:center;margin-bottom:10px");
+    platRow.append(el("span", `color:${C.muted};font-size:12px`, "参考平台："));
+    for (const [k, label] of [["pc", "PC"], ["ps", "主机"]]) {
+      const b = el("button", btnCss(false, state.platform === k), label);
+      b.onclick = () => { state.platform = k; render(); };
+      platRow.append(b);
+    }
+    root.append(platRow);
+
+    /* 套装选择 */
+    const selRow = el("div", "display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px");
+    const sel = el("select", `background:${C.input};border:1px solid ${C.border};border-radius:6px;color:${C.text};padding:6px 8px;font:12px system-ui;flex:1;min-width:220px;max-width:420px`);
+    const catName = {};
+    for (const c of (d.categories || [])) catName[c.slug] = c.name;
+    for (const s of d.sets) {
+      const o = el("option", "", `[${catName[s.cat] || s.cat}] ${s.name}`);
+      o.value = s.slug;
+      sel.append(o);
+    }
+    if (!state.slug || !d.sets.some(s => s.slug === state.slug)) state.slug = d.sets[0] && d.sets[0].slug;
+    sel.value = state.slug;
+    sel.onchange = () => { state.slug = sel.value; render(); };
+    const search = el("input", `background:${C.input};border:1px solid ${C.border};border-radius:6px;color:${C.text};padding:6px 8px;font:12px system-ui;flex:1;min-width:140px;max-width:240px`);
+    search.placeholder = "按套装名筛选…"; search.value = state.query;
+    search.oninput = () => {
+      state.query = search.value;
+      const q = state.query.trim().toLowerCase();
+      const hit = d.sets.find(s => (s.name || "").toLowerCase().includes(q));
+      if (hit && hit.slug !== state.slug) { state.slug = hit.slug; sel.value = hit.slug; render(); }
+    };
+    selRow.append(sel, search);
+    root.append(selRow);
+
+    const set = d.sets.find(s => s.slug === state.slug) || d.sets[0];
+    if (!set) return;
+
+    /* 目标等级按钮组 */
+    const gRow = el("div", "display:flex;gap:6px;align-items:center;margin-bottom:12px;flex-wrap:wrap");
+    gRow.append(el("span", `color:${C.muted};font-size:12px`, "目标等级："));
+    for (const g of GRADE_ORDER) {
+      const b = el("button", btnCss(false, state.target === g), g);
+      b.onclick = () => { state.target = g; render(); };
+      gRow.append(b);
+    }
+    root.append(gRow);
+
+    const pl = plan(set, state.target);
+    const curGrade = pl.p && pl.p.grade ? pl.p.grade : "未导入";
+
+    /* 摘要卡片 */
+    const cards = el("div", "display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:14px");
+    const chip = (label, val, color) => {
+      const box = el("div", `background:${C.panel};border:1px solid ${C.border};border-radius:8px;padding:10px`);
+      box.append(el("div", `color:${C.muted};font-size:11px`, label),
+        el("div", `color:${color || C.text};font-weight:700;font-size:16px;margin-top:3px`, val));
+      return box;
+    };
+    cards.append(
+      chip("当前等级 / 分数", `${curGrade} · ${fmt(pl.curScore)}`),
+      chip(`目标 ${pl.targetGrade} 分数线`, fmt(pl.row && pl.row.score)),
+      chip("还需分数", fmt(pl.gap), pl.gap > 0 ? C.warn : C.ok),
+      chip("本档代币 / 累计", `${pl.row ? pl.row.token : 0} / ${pl.row ? pl.row.cumTokens : 0}`, C.gold),
+      chip("增量参考成本", pl.incPrice != null ? fmt(pl.incPrice) : "—", C.warn),
+      chip("增量每代币成本", pl.incCostPerToken != null ? fmt(pl.incCostPerToken) : "—", C.ok)
+    );
+    root.append(cards);
+
+    /* 等级阶梯表 */
+    root.append(el("div", `font-weight:700;color:${C.gold};font-size:12px;margin-bottom:6px`,
+      `${set.name} · 等级阶梯（${state.platform === "pc" ? "PC" : "主机"}）`));
+    const tbl = el("table", "width:100%;border-collapse:collapse;font-size:12px");
+    const head = el("tr", `color:${C.muted}`);
+    ["等级", "分数线", "本档代币", "累计代币", "参考成本", "每代币成本", "状态"].forEach(h =>
+      head.append(el("th", "text-align:left;font-weight:500;padding:6px 6px;border-bottom:1px solid rgba(255,255,255,.12)", h)));
+    tbl.append(head);
+    for (const r of pl.rows) {
+      const isTarget = r.g === state.target;
+      const isCur = pl.p && pl.p.grade === r.g;
+      const tr = el("tr", isTarget ? "background:rgba(217,185,105,.12)" : "");
+      const cell = (v, color) => el("td", `padding:6px 6px;color:${color || C.text};border-bottom:1px solid rgba(255,255,255,.06)`, String(v));
+      tr.append(
+        cell(r.g + (isCur ? " ●" : "") + (isTarget ? " ◀" : ""), GRADE_COLOR[r.g]),
+        cell(fmt(r.score)),
+        cell(String(r.token), r.token > 0 ? C.gold : C.muted),
+        cell(String(r.cumTokens)),
+        cell(r.price != null ? fmt(r.price) : "—"),
+        cell(r.costPerToken != null ? fmt(r.costPerToken) : "—", r.costPerToken != null ? C.ok : C.muted),
+        cell(r.status === "feasible" ? "可行" : (r.status || "—"), r.status === "feasible" ? C.ok : C.muted)
+      );
+      tbl.append(tr);
+    }
+    root.append(tbl);
+
+    /* 补卡提示 */
+    const hint = el("div", `background:${C.panel};border:1px solid ${C.border};border-radius:8px;padding:10px;margin-top:12px;color:${C.muted};font-size:11.5px;line-height:1.7`);
+    hint.append(el("div", `color:${C.gold};font-weight:700;margin-bottom:4px`, "补卡规划说明"));
+    hint.append(el("div", `条件：${set.desc || "—"} · 需 ${set.required} 人` +
+      (set.eligible != null ? ` · 符合条件约 ${set.eligible} 人` : "") +
+      (set.ref && set.ref.maxScore ? ` · 理论最高分 ${fmt(set.ref.maxScore)}` : "")));
+    hint.append(el("div", "参考成本由归一化数据集按评分档行情聚合估算（status=feasible 表示可行）。具体补哪些卡需在游戏内按套装条件（俱乐部/联赛/稀有度/档位）选卡，本工具不自动购买。"));
+    root.append(hint);
+  }
+
+  function renderRanking(root) {
+    const rows = valueRanking();
+    root.append(el("div", `color:${C.muted};font-size:12px;margin-bottom:10px;line-height:1.6`,
+      "按「本档增量代币 ÷ 增量金币成本」从低到高排序，找出每拿 1 枚代币最省金币的套装等级，用于规划刷代币顺序。已达成项标 ✓。"));
+    if (!rows.length) {
+      root.append(el("div", `color:${C.muted};font-size:12px;padding:16px 0`, "当前无可行成本数据。"));
+      return;
+    }
+    const topN = rows.slice(0, 60);
+    const tbl = el("table", "width:100%;border-collapse:collapse;font-size:12px");
+    const head = el("tr", `color:${C.muted}`);
+    ["#", "套装", "等级", "增量代币", "增量成本", "每代币成本", "累计代币", "状态"].forEach(h =>
+      head.append(el("th", "text-align:left;font-weight:500;padding:6px;border-bottom:1px solid rgba(255,255,255,.12)", h)));
+    tbl.append(head);
+    topN.forEach((r, i) => {
+      const tr = el("tr", r.done ? "opacity:.55" : "");
+      const cell = (v, color) => el("td", `padding:6px;border-bottom:1px solid rgba(255,255,255,.06);color:${color || C.text}`, String(v));
+      tr.append(
+        cell(i + 1, C.muted),
+        cell(r.set.name),
+        cell(r.grade, GRADE_COLOR[r.grade]),
+        cell(String(r.incTokens), C.gold),
+        cell(fmt(r.incPrice)),
+        cell(fmt(r.perToken), C.ok),
+        cell(String(r.cumTokens)),
+        cell(r.done ? "✓ 已达成" : "待完成", r.done ? C.ok : C.muted)
+      );
+      tbl.append(tr);
+    });
+    root.append(tbl);
+    root.append(el("div", `color:${C.muted};font-size:11px;margin-top:8px`, `共 ${rows.length} 个可行等级档，显示前 ${topN.length} 个。`));
+  }
+
+  function renderInto(target) {
+    host = target || null;
+    if (!host) return;
+    render();
+  }
+
+  const api = { renderInto, state, plan, ladder, valueRanking };
+  window.FcGalleryPlanner = api;
+  if (window !== HOST) { try { HOST.FcGalleryPlanner = api; } catch (_) {} }
+})();
+
+/* =============================================================
+ * 模块源码 4：转会市场收益与定价计算器
+ * ============================================================= */
+(function () {
+  "use strict";
+  if (window.FcMarket) return;
+
+  const HOST = (typeof unsafeWindow !== "undefined" && unsafeWindow) || window;
+  const TAX = 0.05;
+  const C = {
+    gold: "#d9b969", text: "#eef3f8", muted: "#93a4b8", input: "#1c2836",
+    panel: "#18283a", border: "rgba(255,255,255,.10)", ok: "#5fd38a", warn: "#f0c674", bad: "#ff727b"
+  };
+
+  const state = {
+    mode: "single",   // single | batch
+    buy: 12000,       // 单张买入成本
+    bin: 12250,       // 单张一口价
+    qty: 3,           // 数量
+    tax: TAX,
+    targetMargin: 0.10, // 目标利润率
+    rating: 82,       // 评分档行情参考
+    customBins: "11500,12250,13000,14000"
+  };
+
+  function el(tag, css, text) {
+    const n = document.createElement(tag);
+    if (css) n.style.cssText = css;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function btnCss(primary, active) {
+    return `background:${primary ? C.gold : "transparent"};color:${primary ? "#17212e" : active ? C.gold : C.muted};` +
+      `border:1px solid ${active ? C.gold : C.border};border-radius:6px;padding:5px 10px;cursor:pointer;font:${primary ? "700" : "500"} 12px system-ui`;
+  }
+  const fmt = n => (typeof n === "number" && isFinite(n) ? Math.round(n).toLocaleString() : "—");
+  const pct = n => (typeof n === "number" && isFinite(n) ? (n * 100).toFixed(1) + "%" : "—");
+
+  /** 核心计算：单张与合计税后、利润、利润率 */
+  function calc(buy, bin, qty, tax) {
+    tax = tax == null ? TAX : tax;
+    qty = Math.max(0, Math.floor(qty || 0));
+    const netPer = bin * (1 - tax);
+    const profitPer = netPer - buy;
+    const marginPer = buy > 0 ? profitPer / buy : 0;
+    const totalCost = buy * qty;
+    const totalNet = netPer * qty;
+    const totalProfit = profitPer * qty;
+    const totalMargin = totalCost > 0 ? totalProfit / totalCost : 0;
+    return { buy, bin, qty, tax, netPer, profitPer, marginPer, totalCost, totalNet, totalProfit, totalMargin };
+  }
+
+  /** 盈亏平衡一口价（税后收入 = 买价） */
+  function breakeven(buy, tax) {
+    tax = tax == null ? TAX : tax;
+    return buy > 0 ? buy / (1 - tax) : 0;
+  }
+
+  /** 达成目标利润率所需一口价 */
+  function targetBin(buy, margin, tax) {
+    tax = tax == null ? TAX : tax;
+    return buy > 0 ? (buy * (1 + margin)) / (1 - tax) : 0;
+  }
+
+  /** 评分档行情（复用图鉴数据集 price.lowByRating） */
+  function ratingPrices() {
+    const g = (window.FcGallery || HOST.FcGallery || {}).state || {};
+    const p = g.data && g.data.price && g.data.price.lowByRating;
+    return p && typeof p === "object" ? p : {};
+  }
+
+  let host = null;
+  function numInput(css, val, onchange, min) {
+    const inp = el("input", css);
+    inp.type = "number";
+    if (min != null) inp.min = String(min);
+    inp.value = String(val);
+    inp.oninput = () => { const v = Number(inp.value); if (isFinite(v)) onchange(v); };
+    return inp;
+  }
+
+  function render() {
+    if (!host) return;
+    host.innerHTML = "";
+    const bar = el("div", "display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;flex-wrap:wrap;gap:8px");
+    bar.append(el("div", `font-weight:700;color:${C.gold}`, "转会市场 · 收益与定价计算器"));
+    const tabs = el("div", "display:flex;gap:6px");
+    const b1 = el("button", btnCss(false, state.mode === "single"), "单张 / 批量核算");
+    b1.onclick = () => { state.mode = "single"; render(); };
+    const b2 = el("button", btnCss(false, state.mode === "batch"), "多档定价对比");
+    b2.onclick = () => { state.mode = "batch"; render(); };
+    tabs.append(b1, b2);
+    bar.append(tabs);
+    host.append(bar);
+    host.append(el("div", `color:${C.muted};font-size:11px;line-height:1.6;margin-bottom:12px`,
+      "按 EA 转会税 5% 计算税后收入与真实利润，辅助定价与盈亏判断。仅本地计算，不会自动上架或购买球员。"));
+
+    const inpCss = `background:${C.input};border:1px solid ${C.border};border-radius:6px;color:${C.text};padding:6px 8px;font:12px system-ui;width:110px`;
+    const field = (label, node) => {
+      const wrap = el("div", "display:flex;flex-direction:column;gap:4px");
+      wrap.append(el("span", `color:${C.muted};font-size:11px`, label), node);
+      return wrap;
+    };
+    const row = el("div", "display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px");
+    row.append(
+      field("单张买价 (金币)", numInput(inpCss, state.buy, v => { state.buy = v; render(); }, 0)),
+      field("一口价 (金币)", numInput(inpCss, state.bin, v => { state.bin = v; render(); }, 0)),
+      field("数量", numInput(inpCss, state.qty, v => { state.qty = v; render(); }, 1)),
+      field("交易税率 (%)", numInput(inpCss, Math.round(state.tax * 1000) / 10, v => { state.tax = Math.max(0, Math.min(1, v / 100)); render(); }, 0))
+    );
+    host.append(row);
+
+    if (state.mode === "batch") renderBatch(host, inpCss, field);
+    else renderSingle(host, inpCss, field);
+  }
+
+  function renderSingle(root, inpCss, field) {
+    const r = calc(state.buy, state.bin, state.qty, state.tax);
+    const be = breakeven(state.buy, state.tax);
+    const tb = targetBin(state.buy, state.targetMargin, state.tax);
+
+    const grid = el("div", "display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:14px");
+    const chip = (label, val, color) => {
+      const box = el("div", `background:${C.panel};border:1px solid ${C.border};border-radius:8px;padding:10px`);
+      box.append(el("div", `color:${C.muted};font-size:11px`, label),
+        el("div", `color:${color || C.text};font-weight:700;font-size:16px;margin-top:3px`, val));
+      return box;
+    };
+    const profitColor = v => v > 0 ? C.ok : v < 0 ? C.bad : C.warn;
+    grid.append(
+      chip("单张税后收入", fmt(r.netPer)),
+      chip("单张利润", (r.profitPer > 0 ? "+" : "") + fmt(r.profitPer), profitColor(r.profitPer)),
+      chip("单张利润率", pct(r.marginPer), profitColor(r.profitPer)),
+      chip(`合计税后 (${r.qty} 张)`, fmt(r.totalNet)),
+      chip("合计成本", fmt(r.totalCost)),
+      chip("合计利润", (r.totalProfit > 0 ? "+" : "") + fmt(r.totalProfit), profitColor(r.totalProfit)),
+      chip("合计利润率", pct(r.totalMargin), profitColor(r.totalProfit)),
+      chip("盈亏平衡一口价", fmt(be), C.warn)
+    );
+    root.append(grid);
+
+    /* 目标利润率反推 */
+    const tRow = el("div", "display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px");
+    tRow.append(field("目标利润率 (%)", numInput(inpCss, Math.round(state.targetMargin * 1000) / 10, v => {
+      state.targetMargin = Math.max(-1, Math.min(10, v / 100)); render();
+    }, -100)));
+    tRow.append(el("div", `font-size:12px;color:${C.text}`, `→ 需一口价 ${fmt(tb)} 金币`));
+    root.append(tRow);
+
+    /* 评分档行情参考 */
+    const rp = ratingPrices();
+    const keys = Object.keys(rp).map(Number).filter(n => isFinite(n)).sort((a, b) => a - b);
+    if (keys.length) {
+      root.append(el("div", `font-weight:700;color:${C.gold};font-size:12px;margin-bottom:6px`, "评分档最低价行情参考（price.lowByRating）"));
+      const selRow = el("div", "display:flex;gap:8px;align-items:center;margin-bottom:8px");
+      const sel = el("select", `background:${C.input};border:1px solid ${C.border};border-radius:6px;color:${C.text};padding:5px 8px;font:12px system-ui`);
+      for (const k of keys) {
+        const o = el("option", "", k + " 分 · " + fmt(rp[k]) + " 金币");
+        o.value = String(k);
+        sel.append(o);
+      }
+      sel.value = String(state.rating);
+      sel.onchange = () => { state.rating = Number(sel.value); state.bin = rp[state.rating] || state.bin; render(); };
+      selRow.append(sel, el("span", `color:${C.muted};font-size:11px`, "选择评分档会把一口价设为该档参考最低价"));
+      root.append(selRow);
+      // 显示目标评分附近 5 档
+      const idx = keys.indexOf(state.rating);
+      const lo = Math.max(0, (idx < 0 ? 0 : idx) - 2);
+      const near = keys.slice(lo, lo + 7);
+      const tbl = el("table", "width:100%;border-collapse:collapse;font-size:12px");
+      const head = el("tr", `color:${C.muted}`);
+      ["评分", "参考最低价", "税后(5%)", "按当前买价利润"].forEach(h =>
+        head.append(el("th", "text-align:left;font-weight:500;padding:5px 6px;border-bottom:1px solid rgba(255,255,255,.12)", h)));
+      tbl.append(head);
+      for (const k of near) {
+        const p = rp[k] || 0;
+        const rr = calc(state.buy, p, 1, state.tax);
+        const tr = el("tr", k === state.rating ? "background:rgba(217,185,105,.12)" : "");
+        const cell = (v, color) => el("td", `padding:5px 6px;border-bottom:1px solid rgba(255,255,255,.06);color:${color || C.text}`, String(v));
+        tr.append(cell(k + " 分", C.gold), cell(fmt(p)), cell(fmt(rr.netPer)),
+          cell((rr.profitPer > 0 ? "+" : "") + fmt(rr.profitPer), rr.profitPer > 0 ? C.ok : rr.profitPer < 0 ? C.bad : C.warn));
+        tbl.append(tr);
+      }
+      root.append(tbl);
+    }
+  }
+
+  function renderBatch(root, inpCss, field) {
+    root.append(el("div", `color:${C.muted};font-size:11.5px;margin-bottom:8px`,
+      "以当前买价与数量，对比多档一口价的税后收益与总利润（涨跌按盈绿/亏红显示）。"));
+    const bins = state.customBins.split(",").map(x => Number(x.trim())).filter(n => isFinite(n) && n > 0);
+    const cRow = el("div", "display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px");
+    const inp = el("input", `background:${C.input};border:1px solid ${C.border};border-radius:6px;color:${C.text};padding:6px 8px;font:12px system-ui;flex:1;min-width:220px`);
+    inp.value = state.customBins;
+    inp.oninput = () => { state.customBins = inp.value; render(); };
+    cRow.append(field("一口价档位（逗号分隔）", inp));
+    root.append(cRow);
+    if (!bins.length) {
+      root.append(el("div", `color:${C.warn};font-size:12px`, "请输入至少一个有效的一口价数字。"));
+      return;
+    }
+    const be = breakeven(state.buy, state.tax);
+    const tbl = el("table", "width:100%;border-collapse:collapse;font-size:12px");
+    const head = el("tr", `color:${C.muted}`);
+    ["一口价", "单张税后", "单张利润", "合计税后", "合计利润", "利润率", "判定"].forEach(h =>
+      head.append(el("th", "text-align:left;font-weight:500;padding:6px;border-bottom:1px solid rgba(255,255,255,.12)", h)));
+    tbl.append(head);
+    for (const b of bins) {
+      const r = calc(state.buy, b, state.qty, state.tax);
+      const color = r.totalProfit > 0 ? C.ok : r.totalProfit < 0 ? C.bad : C.warn;
+      const tr = el("tr");
+      const cell = (v, c) => el("td", `padding:6px;border-bottom:1px solid rgba(255,255,255,.06);color:${c || C.text}`, String(v));
+      tr.append(
+        cell(fmt(b)),
+        cell(fmt(r.netPer)),
+        cell((r.profitPer > 0 ? "+" : "") + fmt(r.profitPer), r.profitPer > 0 ? C.ok : r.profitPer < 0 ? C.bad : C.warn),
+        cell(fmt(r.totalNet)),
+        cell((r.totalProfit > 0 ? "+" : "") + fmt(r.totalProfit), color),
+        cell(pct(r.totalMargin), color),
+        cell(r.totalProfit > 0 ? "盈利" : r.totalProfit < 0 ? "亏损" : "保本", color)
+      );
+      tbl.append(tr);
+    }
+    root.append(tbl);
+    root.append(el("div", `color:${C.muted};font-size:11px;margin-top:8px`,
+      `盈亏平衡一口价：${fmt(be)} 金币（低于此价即亏损，含 ${Math.round(state.tax * 1000) / 10}% 交易税）。`));
+  }
+
+  function renderInto(target) {
+    host = target || null;
+    if (!host) return;
+    render();
+  }
+
+  const api = { renderInto, calc, breakeven, targetBin, TAX, state };
+  window.FcMarket = api;
+  if (window !== HOST) { try { HOST.FcMarket = api; } catch (_) {} }
+})();
+
+/* =============================================================
+ * 模块源码 5：积分 / Streamlined SBC 材料规划器
+ * ============================================================= */
+(function () {
+  "use strict";
+  if (window.FcPointsSbc) return;
+
+  const HOST = (typeof unsafeWindow !== "undefined" && unsafeWindow) || window;
+  const C = {
+    gold: "#d9b969", text: "#eef3f8", muted: "#93a4b8", input: "#1c2836",
+    panel: "#18283a", border: "rgba(255,255,255,.10)", ok: "#5fd38a", warn: "#f0c674", bad: "#ff727b"
+  };
+
+  // 默认每档积分（可编辑）。玩法：Streamlined SBC 常见「同档 OVR 同分」，可按游戏实际覆盖。
+  // 47→20、65~69→35、83→410 为 FCtools.gg 官网示例可见样本，其余为便于试算的占位，请以游戏内为准。
+  const DEFAULT_POINTS_TEXT = [
+    "47:20", "48:22", "49:24", "50:26", "51:28", "52:30", "53:32", "54:34",
+    "55:35", "56:35", "57:35", "58:35", "59:35", "60:35", "61:35", "62:35",
+    "63:35", "64:35", "65:35", "66:35", "67:35", "68:35", "69:35", "70:40",
+    "71:45", "72:50", "73:55", "74:60", "75:70", "76:80", "77:90", "78:100",
+    "79:120", "80:150", "81:200", "82:280", "83:410", "84:500", "85:650", "86:800"
+  ].join("\n");
+
+  const state = {
+    targetPoints: 1250,
+    ovrMax: 83,
+    ovrMin: 47,
+    maxPerTier: 30,
+    budget: 0, // 0 = 不限
+    pointsText: DEFAULT_POINTS_TEXT,
+    strategy: "cheap" // cheap | high
+  };
+
+  function el(tag, css, text) {
+    const n = document.createElement(tag);
+    if (css) n.style.cssText = css;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function btnCss(primary, active) {
+    return `background:${primary ? C.gold : "transparent"};color:${primary ? "#17212e" : active ? C.gold : C.muted};` +
+      `border:1px solid ${active ? C.gold : C.border};border-radius:6px;padding:5px 10px;cursor:pointer;font:${primary ? "700" : "500"} 12px system-ui`;
+  }
+  const fmt = n => (typeof n === "number" && isFinite(n) ? Math.round(n).toLocaleString() : "—");
+
+  function prices() {
+    const g = (window.FcGallery || HOST.FcGallery || {}).state || {};
+    const p = g.data && g.data.price && g.data.price.lowByRating;
+    const out = {};
+    if (p && typeof p === "object") {
+      for (const [k, v] of Object.entries(p)) {
+        const r = Number(k);
+        if (isFinite(r) && typeof v === "number" && v >= 0) out[r] = v;
+      }
+    }
+    return out;
+  }
+
+  function parsePoints(text) {
+    const map = {};
+    String(text || "").split(/[\n,;，；\s]+/).forEach(tok => {
+      const m = /^(\d{2,3})\s*[:=：]\s*(\d+)$/.exec(tok.trim());
+      if (m) map[Number(m[1])] = Number(m[2]);
+    });
+    return map;
+  }
+  const DEFAULT_POINTS = parsePoints(DEFAULT_POINTS_TEXT);
+
+  /**
+   * 贪心规划：从候选档位里选若干张，使总积分 >= targetPoints 且金币成本尽量低。
+   * @param {object} opt { targetPoints, ovrMin, ovrMax, maxPerTier, budget, pointsMap, priceMap, strategy }
+   * @returns {object} { lines:[{rating,pts,price,count,subPts,subCost,perPt}], totalPoints, totalCost, feasible, overPoints }
+   */
+  function solve(opt) {
+    const target = Math.max(0, Number(opt.targetPoints) || 0);
+    const maxPerTier = Math.max(1, Math.floor(Number(opt.maxPerTier) || 30));
+    const budget = Number(opt.budget) || 0;
+    const pmap = opt.pointsMap || DEFAULT_POINTS;
+    const priceMap = opt.priceMap || prices();
+    const strat = opt.strategy || "cheap";
+    const lo = Number(opt.ovrMin) || 0, hi = Number(opt.ovrMax) || 999;
+
+    // 候选档：有积分值、有价格、且评分在范围内
+    const tiers = [];
+    for (const [rStr, pts] of Object.entries(pmap)) {
+      const r = Number(rStr);
+      if (r < lo || r > hi || pts <= 0) continue;
+      const price = priceMap[r];
+      if (price == null || !isFinite(price)) continue;
+      tiers.push({ rating: r, pts, price, perPt: pts > 0 ? price / pts : Infinity });
+    }
+    // 排序：cheap = 每积分成本升序；high = 单卡分降序（同分按成本升序）
+    tiers.sort((a, b) => strat === "high"
+      ? (b.pts - a.pts) || (a.perPt - b.perPt)
+      : (a.perPt - b.perPt) || (b.pts - a.pts));
+
+    const lines = [];
+    let totalPoints = 0, totalCost = 0, feasible = target === 0;
+    for (const t of tiers) {
+      if (totalPoints >= target) break;
+      const need = Math.ceil((target - totalPoints) / t.pts);
+      let count = Math.min(maxPerTier, need);
+      // 预算约束
+      if (budget > 0) {
+        const room = Math.floor((budget - totalCost) / Math.max(1, t.price));
+        count = Math.min(count, Math.max(0, room));
+      }
+      if (count <= 0) continue;
+      lines.push({
+        rating: t.rating, pts: t.pts, price: t.price, count,
+        subPts: count * t.pts, subCost: count * t.price, perPt: t.perPt
+      });
+      totalPoints += count * t.pts;
+      totalCost += count * t.price;
+      if (totalPoints >= target) feasible = true;
+    }
+    return {
+      lines, totalPoints, totalCost, feasible,
+      overPoints: Math.max(0, totalPoints - target),
+      target
+    };
+  }
+
+  let host = null;
+  function numInput(css, val, onchange, min) {
+    const inp = el("input", css);
+    inp.type = "number";
+    if (min != null) inp.min = String(min);
+    inp.value = String(val);
+    inp.oninput = () => { const v = Number(inp.value); if (isFinite(v)) onchange(v); };
+    return inp;
+  }
+  const field = (label, node) => {
+    const wrap = el("div", "display:flex;flex-direction:column;gap:4px");
+    wrap.append(el("span", `color:${C.muted};font-size:11px`, label), node);
+    return wrap;
+  };
+
+  function render() {
+    if (!host) return;
+    host.innerHTML = "";
+    host.append(el("div", `font-weight:700;color:${C.gold}`, "积分 / Streamlined SBC 材料规划器"));
+    host.append(el("div", `color:${C.muted};font-size:11px;line-height:1.6;margin:6px 0 12px`,
+      "给定目标积分与各评分档积分值，依据评分档最低价按「每积分成本」贪心选出最省金币的补卡组合，减少多余消耗。积分表可调（以游戏内当前挑战显示为准），仅本地规划，不自动买卡或提交。"));
+
+    const inpCss = `background:${C.input};border:1px solid ${C.border};border-radius:6px;color:${C.text};padding:6px 8px;font:12px system-ui;width:100px`;
+    const row = el("div", "display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px");
+    row.append(
+      field("目标积分", numInput(inpCss, state.targetPoints, v => { state.targetPoints = v; render(); }, 0)),
+      field("OVR 下限", numInput(inpCss, state.ovrMin, v => { state.ovrMin = v; render(); }, 0)),
+      field("OVR 上限", numInput(inpCss, state.ovrMax, v => { state.ovrMax = v; render(); }, 0)),
+      field("单档最多张数", numInput(inpCss, state.maxPerTier, v => { state.maxPerTier = v; render(); }, 1)),
+      field("预算上限 (0=不限)", numInput(inpCss, state.budget, v => { state.budget = v; render(); }, 0))
+    );
+    const strRow = el("div", "display:flex;gap:6px;align-items:center;margin-bottom:10px");
+    strRow.append(el("span", `color:${C.muted};font-size:12px`, "策略："));
+    const bc = el("button", btnCss(false, state.strategy === "cheap"), "每积分最省");
+    bc.onclick = () => { state.strategy = "cheap"; render(); };
+    const bh = el("button", btnCss(false, state.strategy === "high"), "单卡分最高");
+    bh.onclick = () => { state.strategy = "high"; render(); };
+    strRow.append(bc, bh);
+    row.append(strRow);
+    host.append(row);
+
+    const pmap = parsePoints(state.pointsText);
+    const res = solve({
+      targetPoints: state.targetPoints, ovrMin: state.ovrMin, ovrMax: state.ovrMax,
+      maxPerTier: state.maxPerTier, budget: state.budget,
+      pointsMap: Object.keys(pmap).length ? pmap : DEFAULT_POINTS,
+      priceMap: prices(), strategy: state.strategy
+    });
+
+    /* 摘要 */
+    const grid = el("div", "display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:14px");
+    const chip = (label, val, color) => {
+      const box = el("div", `background:${C.panel};border:1px solid ${C.border};border-radius:8px;padding:10px`);
+      box.append(el("div", `color:${C.muted};font-size:11px`, label),
+        el("div", `color:${color || C.text};font-weight:700;font-size:16px;margin-top:3px`, val));
+      return box;
+    };
+    grid.append(
+      chip("目标积分", fmt(res.target)),
+      chip("规划总积分", fmt(res.totalPoints), res.feasible ? C.ok : C.bad),
+      chip("超出积分", fmt(res.overPoints), res.overPoints > 0 ? C.warn : C.muted),
+      chip("预估补卡成本", fmt(res.totalCost), C.gold),
+      chip("每积分成本", res.totalPoints > 0 ? fmt(res.totalCost / res.totalPoints) : "—"),
+      chip("可行性", res.feasible ? "达标" : "不足/超预算", res.feasible ? C.ok : C.bad)
+    );
+    host.append(grid);
+
+    /* 补卡清单 */
+    host.append(el("div", `font-weight:700;color:${C.gold};font-size:12px;margin-bottom:6px`, "推荐补卡组合"));
+    if (!res.lines.length) {
+      host.append(el("div", `color:${C.muted};font-size:12px;padding:8px 0`, "当前条件下无可用评分档，请检查积分表、OVR 范围或价格数据。"));
+    } else {
+      const tbl = el("table", "width:100%;border-collapse:collapse;font-size:12px");
+      const head = el("tr", `color:${C.muted}`);
+      ["OVR", "单卡积分", "参考最低价", "张数", "小计积分", "小计成本", "每积分成本"].forEach(h =>
+        head.append(el("th", "text-align:left;font-weight:500;padding:6px;border-bottom:1px solid rgba(255,255,255,.12)", h)));
+      tbl.append(head);
+      for (const l of res.lines) {
+        const tr = el("tr");
+        const cell = (v, c) => el("td", `padding:6px;border-bottom:1px solid rgba(255,255,255,.06);color:${c || C.text}`, String(v));
+        tr.append(cell(l.rating + " 分", C.gold), cell(String(l.pts)), cell(fmt(l.price)),
+          cell("×" + l.count), cell(fmt(l.subPts), C.ok), cell(fmt(l.subCost)),
+          cell(fmt(l.perPt), C.muted));
+        tbl.append(tr);
+      }
+      host.append(tbl);
+    }
+
+    /* 积分表编辑 */
+    const editBox = el("details", `margin-top:14px;background:${C.panel};border:1px solid ${C.border};border-radius:8px;padding:10px`);
+    const summary = el("summary", `color:${C.gold};font-size:12px;cursor:pointer;font-weight:600`, "编辑每档积分表（每行 评分:积分）");
+    editBox.append(summary);
+    const ta = el("textarea", `width:100%;min-height:140px;margin-top:10px;background:${C.input};border:1px solid ${C.border};border-radius:6px;color:${C.text};font:11px/1.5 ui-monospace,Consolas,monospace;padding:8px`);
+    ta.value = state.pointsText;
+    ta.oninput = () => { state.pointsText = ta.value; };
+    const apply = el("button", btnCss(true), "应用积分表");
+    apply.onclick = () => { state.pointsText = ta.value; render(); };
+    const reset = el("button", btnCss(false), "恢复默认");
+    reset.onclick = () => { state.pointsText = DEFAULT_POINTS_TEXT; render(); };
+    const act = el("div", "display:flex;gap:6px;margin-top:8px");
+    act.append(apply, reset);
+    editBox.append(ta, act);
+    host.append(editBox);
+    host.append(el("div", `color:${C.muted};font-size:11px;margin-top:8px`,
+      "价格来源：gallery-fc27.json 的 price.lowByRating（各评分档参考最低价），仅供估算；实际挂单以游戏内转会市场为准。"));
+  }
+
+  function renderInto(target) {
+    host = target || null;
+    if (!host) return;
+    render();
+  }
+
+  const api = { renderInto, solve, parsePoints, DEFAULT_POINTS, state };
+  window.FcPointsSbc = api;
+  if (window !== HOST) { try { HOST.FcPointsSbc = api; } catch (_) {} }
+})();
+
+/* =============================================================
+ * 模块源码 6：球员进化路线规划器
+ * ============================================================= */
+(function () {
+  "use strict";
+  if (window.FcEvolution) return;
+
+  const HOST = (typeof unsafeWindow !== "undefined" && unsafeWindow) || window;
+  const C = {
+    gold: "#d9b969", text: "#eef3f8", muted: "#93a4b8", input: "#1c2836",
+    panel: "#18283a", panel2: "#1f3145", border: "rgba(255,255,255,.10)",
+    ok: "#5fd38a", warn: "#f0c674", bad: "#ff727b"
+  };
+
+  const STATS = [
+    { key: "pace", label: "速度" },
+    { key: "shooting", label: "射门" },
+    { key: "passing", label: "传球" },
+    { key: "dribbling", label: "盘带" },
+    { key: "defending", label: "防守" },
+    { key: "physical", label: "体格" }
+  ];
+  const STAT_KEYS = STATS.map(s => s.key);
+
+  const POSITIONS = ["ST", "CF", "LW", "RW", "CAM", "CM", "CDM", "LM", "RM", "CB", "LB", "RB"];
+
+  /* 位置权重：把六维按位置加权得到总评估算（各位置权重和为 1，透明可调） */
+  const WEIGHTS = {
+    ST:  { pace: .16, shooting: .29, passing: .10, dribbling: .19, defending: .03, physical: .23 },
+    CF:  { pace: .16, shooting: .26, passing: .13, dribbling: .20, defending: .03, physical: .22 },
+    LW:  { pace: .22, shooting: .22, passing: .14, dribbling: .26, defending: .03, physical: .13 },
+    RW:  { pace: .22, shooting: .22, passing: .14, dribbling: .26, defending: .03, physical: .13 },
+    CAM: { pace: .11, shooting: .19, passing: .24, dribbling: .25, defending: .04, physical: .17 },
+    CM:  { pace: .10, shooting: .14, passing: .26, dribbling: .18, defending: .12, physical: .20 },
+    CDM: { pace: .08, shooting: .08, passing: .20, dribbling: .12, defending: .30, physical: .22 },
+    LM:  { pace: .21, shooting: .14, passing: .21, dribbling: .22, defending: .06, physical: .16 },
+    RM:  { pace: .21, shooting: .14, passing: .21, dribbling: .22, defending: .06, physical: .16 },
+    CB:  { pace: .10, shooting: .03, passing: .10, dribbling: .06, defending: .42, physical: .29 },
+    LB:  { pace: .20, shooting: .06, passing: .18, dribbling: .16, defending: .24, physical: .16 },
+    RB:  { pace: .20, shooting: .06, passing: .18, dribbling: .16, defending: .24, physical: .16 }
+  };
+
+  function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
+  function int(n, d) { const v = Math.floor(Number(n)); return isFinite(v) ? v : (d || 0); }
+  function uniq(arr) { return Array.from(new Set(arr)); }
+  function arr(x) {
+    if (Array.isArray(x)) return x.map(s => String(s).trim()).filter(Boolean);
+    if (typeof x === "string") return x.split(/[,，、\n]/).map(s => s.trim()).filter(Boolean);
+    return [];
+  }
+  function fmtN(n) { return (typeof n === "number" && isFinite(n)) ? (n > 0 ? "+" + n : String(n)) : "—"; }
+
+  /* ── 默认示例数据（明确标注为示例，可编辑替换） ───────────── */
+  function defaultPlayer() {
+    return {
+      name: "示例球员",
+      pos: "ST",
+      stats: { pace: 78, shooting: 80, passing: 70, dribbling: 78, defending: 45, physical: 72 },
+      weakFoot: 3,
+      skillMoves: 3,
+      playstyles: ["远射"],
+      golden: []
+    };
+  }
+  function defaultEvolutions() {
+    return [
+      {
+        id: "demo-a", name: "示例 A｜锋线提速", times: 1,
+        boosts: { pace: 4, shooting: 3, passing: 0, dribbling: 0, defending: 0, physical: 2 },
+        weakFoot: 0, skillMoves: 0,
+        playstyles: [], goldenPlaystyles: [],
+        req: { minRating: 0, maxRating: 86, positions: ["ST", "CF"] }
+      },
+      {
+        id: "demo-b", name: "示例 B｜组织核心", times: 1,
+        boosts: { pace: 0, shooting: 0, passing: 5, dribbling: 4, defending: 0, physical: 0 },
+        weakFoot: 0, skillMoves: 1,
+        playstyles: ["直塞球"], goldenPlaystyles: [],
+        req: { minRating: 0, maxRating: 88, positions: ["ST", "CF", "CAM", "CM"] }
+      },
+      {
+        id: "demo-c", name: "示例 C｜对抗强化", times: 1,
+        boosts: { pace: 2, shooting: 0, passing: 0, dribbling: 0, defending: 3, physical: 5 },
+        weakFoot: 1, skillMoves: 0,
+        playstyles: [], goldenPlaystyles: ["金·对抗"],
+        req: { minRating: 75, maxRating: 89, positions: [] }
+      },
+      {
+        id: "demo-d", name: "示例 D｜射门终结", times: 1,
+        boosts: { pace: 0, shooting: 5, passing: 0, dribbling: 2, defending: 0, physical: 1 },
+        weakFoot: 0, skillMoves: 0,
+        playstyles: ["搓射"], goldenPlaystyles: [],
+        req: { minRating: 0, maxRating: 90, positions: ["ST", "CF", "LW", "RW", "CAM"] }
+      }
+    ];
+  }
+
+  const state = {
+    player: defaultPlayer(),
+    evolutions: defaultEvolutions(),
+    maxSteps: 3,
+    objective: "balanced",
+    selected: 0,
+    editOpen: false,
+    jsonError: ""
+  };
+
+  /* ── 核心算法 ─────────────────────────────────────────────── */
+  function normalizeCard(p) {
+    const s = (p && p.stats) || {};
+    const stats = {};
+    for (const k of STAT_KEYS) stats[k] = clamp(int(s[k], 50), 1, 99);
+    return {
+      name: (p && p.name) || "球员",
+      pos: (p && POSITIONS.includes(p.pos)) ? p.pos : "ST",
+      stats,
+      weakFoot: clamp(int(p && p.weakFoot, 3), 1, 5),
+      skillMoves: clamp(int(p && p.skillMoves, 3), 1, 5),
+      playstyles: arr(p && p.playstyles),
+      golden: arr(p && p.golden)
+    };
+  }
+
+  function normalizeEvo(raw, i) {
+    raw = raw || {};
+    const b = raw.boosts || {};
+    const boosts = {};
+    for (const k of STAT_KEYS) boosts[k] = int(b[k], 0);
+    const req = raw.req || {};
+    return {
+      id: raw.id ? String(raw.id) : "evo-" + (i + 1),
+      name: raw.name ? String(raw.name) : "进化 " + (i + 1),
+      times: Math.max(1, int(raw.times, 1)),
+      boosts,
+      weakFoot: Math.max(0, int(raw.weakFoot, 0)),
+      skillMoves: Math.max(0, int(raw.skillMoves, 0)),
+      playstyles: arr(raw.playstyles),
+      goldenPlaystyles: arr(raw.goldenPlaystyles),
+      req: {
+        minRating: Math.max(0, int(req.minRating, 0)),
+        maxRating: req.maxRating == null || req.maxRating === "" ? 99 : clamp(int(req.maxRating, 99), 0, 99),
+        positions: arr(req.positions).map(s => s.toUpperCase()).filter(s => POSITIONS.includes(s))
+      }
+    };
+  }
+
+  /** 总评估算：六维按位置权重加权（透明公式，实际以游戏内为准） */
+  function rate(stats, pos) {
+    const w = WEIGHTS[pos] || WEIGHTS.CM;
+    let sum = 0;
+    for (const k of STAT_KEYS) sum += (Number(stats && stats[k]) || 0) * w[k];
+    return Math.round(sum);
+  }
+
+  /** 资格校验：当前总评 / 位置要求 */
+  function eligible(card, ovr, evo) {
+    const r = (evo && evo.req) || {};
+    if (r.minRating && ovr < r.minRating) return false;
+    if (r.maxRating != null && ovr > r.maxRating) return false;
+    if (Array.isArray(r.positions) && r.positions.length && !r.positions.includes(card.pos)) return false;
+    return true;
+  }
+
+  /** 应用一次进化，返回新卡（不改原对象） */
+  function applyEvo(card, evo) {
+    const stats = {};
+    for (const k of STAT_KEYS) stats[k] = clamp(card.stats[k] + (evo.boosts[k] || 0), 1, 99);
+    const goldAdd = evo.goldenPlaystyles || [];
+    const normalAdd = (evo.playstyles || []).filter(x => !goldAdd.includes(x) && !card.golden.includes(x));
+    return {
+      name: card.name,
+      pos: card.pos,
+      stats,
+      weakFoot: clamp(card.weakFoot + (evo.weakFoot || 0), 1, 5),
+      skillMoves: clamp(card.skillMoves + (evo.skillMoves || 0), 1, 5),
+      playstyles: uniq(card.playstyles.concat(normalAdd)).filter(x => !goldAdd.includes(x)),
+      golden: uniq(card.golden.concat(goldAdd))
+    };
+  }
+
+  /** 推荐分：六维合计提升 + 总评提升×8 + 新增普通特技×10 + 新增金特技×18 + 逆足/花式×5 */
+  function scoreRoute(r) {
+    return r.statGainSum + r.ovrGain * 8 + r.newPlaystyles.length * 10 +
+      r.newGolden.length * 18 + (r.wfGain + r.smGain) * 5;
+  }
+
+  function buildRoute(initialCard, initialOvr, chain) {
+    const finalCard = chain[chain.length - 1].card;
+    const finalOvr = chain[chain.length - 1].ovr;
+    const statGain = {};
+    const statDiff = {};
+    let statGainSum = 0;
+    for (const k of STAT_KEYS) {
+      const d = finalCard.stats[k] - initialCard.stats[k];
+      statDiff[k] = d;
+      statGain[k] = d;
+      statGainSum += d;
+    }
+    const initSet = new Set(initialCard.playstyles);
+    const initGold = new Set(initialCard.golden);
+    const route = {
+      steps: chain.map((s, i) => ({
+        index: i + 1, id: s.evo.id, name: s.evo.name,
+        ovrBefore: s.ovrBefore, ovrAfter: s.ovr,
+        before: s.before, after: s.card,
+        boosts: s.evo.boosts
+      })),
+      names: chain.map(s => s.evo.name),
+      final: finalCard,
+      finalOvr,
+      ovrGain: finalOvr - initialOvr,
+      statGain,
+      statDiff,
+      statGainSum,
+      newPlaystyles: finalCard.playstyles.filter(x => !initSet.has(x)),
+      newGolden: finalCard.golden.filter(x => !initGold.has(x)),
+      wfGain: finalCard.weakFoot - initialCard.weakFoot,
+      smGain: finalCard.skillMoves - initialCard.skillMoves,
+      score: 0
+    };
+    route.score = scoreRoute(route);
+    return route;
+  }
+
+  function compareRoutes(objective) {
+    return function (a, b) {
+      if (objective === "rating") {
+        if (b.finalOvr !== a.finalOvr) return b.finalOvr - a.finalOvr;
+        if (b.statGainSum !== a.statGainSum) return b.statGainSum - a.statGainSum;
+        return b.score - a.score;
+      }
+      if (objective === "playstyle") {
+        const ps = x => x.newPlaystyles.length + x.newGolden.length * 2;
+        if (ps(b) !== ps(a)) return ps(b) - ps(a);
+        if (b.finalOvr !== a.finalOvr) return b.finalOvr - a.finalOvr;
+        return b.score - a.score;
+      }
+      if (b.score !== a.score) return b.score - a.score;
+      if (b.finalOvr !== a.finalOvr) return b.finalOvr - a.finalOvr;
+      return a.steps.length - b.steps.length;
+    };
+  }
+
+  /**
+   * 穷举最多 maxSteps 步的合法进化路线（每步校验资格，按 times 限制使用次数）。
+   * opts: { player, evolutions, maxSteps, objective, limit, _raw }
+   * 返回：{ initialOvr, objective, maxSteps, explored, routes }
+   */
+  function solve(opts) {
+    opts = opts || {};
+    let initialCard, evos, maxSteps, objective, limit;
+    if (opts.player) {
+      initialCard = normalizeCard(opts.player);
+      evos = (opts.evolutions || []).map(normalizeEvo);
+      maxSteps = clamp(int(opts.maxSteps, 3), 1, 5);
+      objective = opts.objective || "balanced";
+      limit = Math.max(1, int(opts.limit, 12));
+    } else {
+      initialCard = normalizeCard(state.player);
+      evos = state.evolutions.map(normalizeEvo);
+      maxSteps = clamp(int(opts.maxSteps != null ? opts.maxSteps : state.maxSteps, 3), 1, 5);
+      objective = opts.objective || state.objective || "balanced";
+      limit = Math.max(1, int(opts.limit, 12));
+    }
+
+    const initialOvr = rate(initialCard.stats, initialCard.pos);
+    const routes = [];
+    let explored = 0;
+    const used = new Array(evos.length).fill(0);
+
+    function dfs(card, ovr, chain) {
+      if (chain.length >= maxSteps) return;
+      for (let i = 0; i < evos.length; i++) {
+        const e = evos[i];
+        if (used[i] >= e.times) continue;
+        if (!eligible(card, ovr, e)) continue;
+        explored++;
+        const next = applyEvo(card, e);
+        const nextOvr = rate(next.stats, next.pos);
+        const nextChain = chain.concat([{ evo: e, before: card, card: next, ovrBefore: ovr, ovr: nextOvr }]);
+        routes.push(buildRoute(initialCard, initialOvr, nextChain));
+        used[i]++;
+        dfs(next, nextOvr, nextChain);
+        used[i]--;
+      }
+    }
+    dfs(initialCard, initialOvr, []);
+    routes.sort(compareRoutes(objective));
+    /* 合并「最终卡完全相同」的路线（不同先后顺序得到同样结果时只保留最优代表） */
+    const seen = new Set();
+    const distinct = [];
+    for (const r of routes) {
+      const f = r.final;
+      const sig = STAT_KEYS.map(k => f.stats[k]).join(",") + "|" + r.finalOvr + "|" +
+        f.weakFoot + "|" + f.skillMoves + "|" + f.playstyles.slice().sort().join(",") +
+        "|" + f.golden.slice().sort().join(",");
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+      distinct.push(r);
+    }
+    return {
+      initialCard, initialOvr, objective, maxSteps, explored,
+      total: distinct.length,
+      routes: distinct.slice(0, limit)
+    };
+  }
+
+  /* ── 渲染 ─────────────────────────────────────────────────── */
+  let host = null;
+  let resultsHost = null;
+  let evoHost = null;
+  let ovrText = null;
+  let objectiveBtns = [];
+  let jsonBox = null;
+  let msgBox = null;
+
+  function el(tag, css, text) {
+    const n = document.createElement(tag);
+    if (css) n.style.cssText = css;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function btnCss(primary, active) {
+    return `background:${primary ? C.gold : "transparent"};color:${primary ? "#17212e" : active ? C.gold : C.muted};` +
+      `border:1px solid ${active ? C.gold : C.border};border-radius:6px;padding:5px 10px;cursor:pointer;font:${primary ? "700" : "500"} 12px system-ui`;
+  }
+  const inpCss = `background:${C.input};border:1px solid ${C.border};border-radius:6px;color:${C.text};padding:6px 8px;font:12px system-ui`;
+  const fieldCss = "display:flex;flex-direction:column;gap:4px";
+
+  function field(label, node) {
+    const w = el("div", fieldCss);
+    w.append(el("span", `color:${C.muted};font-size:11px`, label), node);
+    return w;
+  }
+  function numInput(val, oninput, min, max, width) {
+    const inp = el("input", inpCss + `;width:${width || 84}px`);
+    inp.type = "number";
+    if (min != null) inp.min = String(min);
+    if (max != null) inp.max = String(max);
+    inp.value = String(val);
+    inp.oninput = () => {
+      const v = Number(inp.value);
+      if (isFinite(v)) oninput(v);
+    };
+    return inp;
+  }
+  function selectNode(options, value, onchange, cssExtra) {
+    const sel = el("select", inpCss + ";" + (cssExtra || ""));
+    for (const o of options) {
+      const opt = el("option", "", o.label);
+      opt.value = String(o.value);
+      sel.append(opt);
+    }
+    sel.value = String(value);
+    sel.onchange = () => onchange(sel.value);
+    return sel;
+  }
+  function secTitle(root, text, tip) {
+    const h = el("div", "display:flex;align-items:baseline;gap:8px;margin:16px 0 8px");
+    h.append(el("div", `font-weight:700;color:${C.gold};font-size:12px`, text));
+    if (tip) h.append(el("div", `color:${C.muted};font-size:11px`, tip));
+    root.append(h);
+  }
+  function chip(label, val, color) {
+    const box = el("div", `background:${C.panel};border:1px solid ${C.border};border-radius:8px;padding:9px 10px;min-width:0`);
+    box.append(el("div", `color:${C.muted};font-size:11px`, label),
+      el("div", `color:${color || C.text};font-weight:700;font-size:15px;margin-top:2px;white-space:nowrap`, val));
+    return box;
+  }
+  function diffColor(n) { return n > 0 ? C.ok : n < 0 ? C.bad : C.muted; }
+
+  function playerNow() {
+    return normalizeCard(state.player);
+  }
+  function refreshOvr() {
+    if (!ovrText) return;
+    const c = playerNow();
+    ovrText.textContent = String(rate(c.stats, c.pos));
+  }
+
+  function build() {
+    host.innerHTML = "";
+    resultsHost = null; evoHost = null; ovrText = null; objectiveBtns = []; jsonBox = null; msgBox = null;
+
+    /* 标题 */
+    const bar = el("div", "display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;flex-wrap:wrap;gap:8px");
+    bar.append(el("div", `font-weight:700;color:${C.gold}`, "球员进化 · 路线规划器"));
+    bar.append(el("div", `color:${C.muted};font-size:11px`, "纯本地估算 · 不读取/修改 EA 数据"));
+    host.append(bar);
+    host.append(el("div", `color:${C.muted};font-size:11px;line-height:1.6;margin-bottom:10px`,
+      "填写当前卡六维与可用进化库，穷举最多 N 步的合法进化路线，按目标排序并给出成品六维、总评估算与新增特技。内置「示例进化」仅用于演示算法，请用「编辑进化库 (JSON)」替换为游戏内实际进化数据；总评为按位置权重的加权估算，以游戏内显示为准。"));
+
+    /* 1. 球员基础 */
+    secTitle(host, "1. 球员基础（当前卡）", "总评估算按位置权重加权六维得出");
+    const pCard = el("div", `background:${C.panel};border:1px solid ${C.border};border-radius:8px;padding:12px;margin-bottom:4px`);
+    const row1 = el("div", "display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px");
+    row1.append(
+      field("位置", selectNode(POSITIONS.map(p => ({ value: p, label: p })), state.player.pos, v => {
+        state.player.pos = v; refreshOvr(); updateResults();
+      })),
+      field("逆足 (1-5)", selectNode([1, 2, 3, 4, 5].map(n => ({ value: n, label: n + " 星" })), state.player.weakFoot, v => {
+        state.player.weakFoot = int(v, 3); updateResults();
+      })),
+      field("花式 (1-5)", selectNode([1, 2, 3, 4, 5].map(n => ({ value: n, label: n + " 星" })), state.player.skillMoves, v => {
+        state.player.skillMoves = int(v, 3); updateResults();
+      }))
+    );
+    const ovrBox = el("div", "display:flex;flex-direction:column;gap:4px");
+    ovrBox.append(el("span", `color:${C.muted};font-size:11px`, "当前总评（估算）"));
+    ovrText = el("div", `color:${C.gold};font-weight:700;font-size:20px;line-height:1.2`, "—");
+    ovrBox.append(ovrText);
+    row1.append(ovrBox);
+    pCard.append(row1);
+
+    const row2 = el("div", "display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end");
+    for (const st of STATS) {
+      row2.append(field(st.label, numInput(state.player.stats[st.key], v => {
+        state.player.stats[st.key] = clamp(Math.round(v), 1, 99);
+        refreshOvr(); updateResults();
+      }, 1, 99, 78)));
+    }
+    pCard.append(row2);
+
+    const row3 = el("div", "display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:10px");
+    const psInp = el("input", inpCss + ";flex:1;min-width:240px");
+    psInp.value = (state.player.playstyles || []).join(", ");
+    psInp.placeholder = "已有特技，逗号分隔，如：远射, 搓射";
+    psInp.oninput = () => { state.player.playstyles = arr(psInp.value); updateResults(); };
+    row3.append(field("已有特技（普通）", psInp));
+    pCard.append(row3);
+    host.append(pCard);
+
+    /* 2. 目标与步数 */
+    secTitle(host, "2. 目标与步数", "步数越大组合越多，最多 5 步");
+    const ctl = el("div", "display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:4px");
+    ctl.append(field("最多步数", selectNode([1, 2, 3, 4, 5].map(n => ({ value: n, label: n + " 步" })), state.maxSteps, v => {
+      state.maxSteps = int(v, 3); state.selected = 0; updateResults();
+    })));
+    const objWrap = el("div", fieldCss);
+    objWrap.append(el("span", `color:${C.muted};font-size:11px`, "排序目标"));
+    const objRow = el("div", "display:flex;gap:6px");
+    const OBJS = [
+      { id: "balanced", label: "综合最佳" },
+      { id: "rating", label: "最高总评" },
+      { id: "playstyle", label: "比赛风格最佳" }
+    ];
+    objectiveBtns = OBJS.map(o => {
+      const b = el("button", btnCss(false, state.objective === o.id), o.label);
+      b.dataset.objective = o.id;
+      b.onclick = () => {
+        state.objective = o.id; state.selected = 0;
+        objectiveBtns.forEach(x => { x.style.cssText = btnCss(false, x.dataset.objective === state.objective); });
+        updateResults();
+      };
+      return b;
+    });
+    objRow.append(...objectiveBtns);
+    objWrap.append(objRow);
+    ctl.append(objWrap);
+    host.append(ctl);
+
+    /* 3. 推荐路线（结果容器） */
+    resultsHost = el("div", "");
+    host.append(resultsHost);
+
+    /* 4. 进化库 */
+    secTitle(host, "4. 进化库（可编辑 JSON）", "字段：name / times / boosts{六维} / weakFoot / skillMoves / playstyles / goldenPlaystyles / req{minRating,maxRating,positions}");
+    evoHost = el("div", `background:${C.panel};border:1px solid ${C.border};border-radius:8px;padding:12px;margin-bottom:14px`);
+    host.append(evoHost);
+    renderEvoLibrary();
+
+    refreshOvr();
+    updateResults();
+  }
+
+  function boostSummary(evo) {
+    const parts = [];
+    for (const st of STATS) if (evo.boosts[st.key]) parts.push(st.label + (evo.boosts[st.key] > 0 ? "+" : "") + evo.boosts[st.key]);
+    if (evo.weakFoot) parts.push("逆足+" + evo.weakFoot);
+    if (evo.skillMoves) parts.push("花式+" + evo.skillMoves);
+    if (evo.playstyles.length) parts.push("特技:" + evo.playstyles.join("/"));
+    if (evo.goldenPlaystyles.length) parts.push("金特技:" + evo.goldenPlaystyles.join("/"));
+    return parts.join(" · ") || "无加成";
+  }
+  function reqSummary(evo) {
+    const r = evo.req, parts = [];
+    if (r.minRating) parts.push("总评≥" + r.minRating);
+    if (r.maxRating && r.maxRating < 99) parts.push("总评≤" + r.maxRating);
+    if (r.positions.length) parts.push("位置:" + r.positions.join("/"));
+    parts.push("可用 " + evo.times + " 次");
+    return parts.join(" · ");
+  }
+
+  function renderEvoLibrary() {
+    if (!evoHost) return;
+    evoHost.innerHTML = "";
+    const list = el("div", "display:flex;flex-direction:column;gap:6px");
+    for (const e of state.evolutions.map(normalizeEvo)) {
+      const row = el("div", "display:flex;gap:10px;flex-wrap:wrap;align-items:baseline;padding:6px 8px;background:rgba(255,255,255,.03);border-radius:6px");
+      row.append(
+        el("span", `color:${C.text};font-weight:600;font-size:12px;min-width:150px`, e.name),
+        el("span", `color:${C.muted};font-size:11px`, boostSummary(e)),
+        el("span", `color:${C.muted};font-size:11px;margin-left:auto`, reqSummary(e))
+      );
+      list.append(row);
+    }
+    evoHost.append(list);
+
+    const btns = el("div", "display:flex;gap:6px;margin-top:10px");
+    const editBtn = el("button", btnCss(false, state.editOpen), state.editOpen ? "收起编辑" : "编辑进化库 (JSON)");
+    editBtn.onclick = () => { state.editOpen = !state.editOpen; state.jsonError = ""; renderEvoLibrary(); };
+    const resetBtn = el("button", btnCss(false, false), "还原示例进化");
+    resetBtn.onclick = () => {
+      state.evolutions = defaultEvolutions(); state.editOpen = false; state.jsonError = ""; state.selected = 0;
+      renderEvoLibrary(); updateResults();
+    };
+    btns.append(editBtn, resetBtn);
+    evoHost.append(btns);
+
+    if (state.editOpen) {
+      const ta = el("textarea", `width:100%;min-height:200px;margin-top:8px;background:${C.input};border:1px solid ${C.border};border-radius:6px;color:${C.text};padding:8px;font:11.5px/1.5 Consolas,monospace;resize:vertical`);
+      ta.value = JSON.stringify(state.evolutions, null, 2);
+      evoHost.append(ta);
+      const act = el("div", "display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap");
+      const applyBtn = el("button", btnCss(true, false), "应用 JSON");
+      const msg = el("span", `font-size:11px;color:${state.jsonError ? C.bad : C.muted}`, state.jsonError || "数组格式，每个元素一条进化；应用后立即重新计算路线。");
+      applyBtn.onclick = () => {
+        try {
+          const parsed = JSON.parse(ta.value);
+          if (!Array.isArray(parsed)) throw new Error("顶层必须是数组");
+          state.evolutions = parsed.map(normalizeEvo);
+          state.jsonError = ""; state.selected = 0;
+          renderEvoLibrary(); updateResults();
+        } catch (err) {
+          state.jsonError = "JSON 解析失败：" + err.message;
+          msg.style.color = C.bad;
+          msg.textContent = state.jsonError;
+        }
+      };
+      act.append(applyBtn, msg);
+      evoHost.append(act);
+    }
+  }
+
+  function updateResults() {
+    if (!resultsHost) return;
+    resultsHost.innerHTML = "";
+    const res = solve({});
+    const routes = res.routes;
+    const objLabel = { balanced: "综合最佳", rating: "最高总评", playstyle: "比赛风格最佳" }[state.objective];
+
+    secTitle(resultsHost, "3. 推荐路线", "按「" + objLabel + "」排序 · 探索 " + res.explored + " 步组合 · 去重后 " + (res.total || routes.length) + " 条（最多显示 12 条）");
+    if (!routes.length) {
+      resultsHost.append(el("div", `color:${C.warn};font-size:12px;padding:10px;background:${C.panel};border:1px solid ${C.border};border-radius:8px;margin-bottom:12px`,
+        "当前条件下没有可行路线：请检查进化库的资格要求（总评上下限 / 位置）与球员基础是否匹配，或增加步数。"));
+      return;
+    }
+    if (state.selected >= routes.length) state.selected = 0;
+
+    /* 路线列表 */
+    const tbl = el("table", "width:100%;border-collapse:collapse;font-size:12px;margin-bottom:12px");
+    const head = el("tr", `color:${C.muted}`);
+    ["#", "路线（按顺序）", "步数", "最终总评", "总评提升", "六维提升", "新增特技", "推荐分"].forEach(h =>
+      head.append(el("th", "text-align:left;font-weight:500;padding:6px;border-bottom:1px solid rgba(255,255,255,.12)", h)));
+    tbl.append(head);
+    routes.forEach((r, i) => {
+      const on = i === state.selected;
+      const tr = el("tr", on ? "background:rgba(217,185,105,.14);cursor:pointer" : "cursor:pointer");
+      tr.dataset.routeIndex = String(i);
+      tr.onclick = () => { state.selected = i; updateResults(); };
+      const cell = (v, c) => el("td", `padding:6px;border-bottom:1px solid rgba(255,255,255,.06);color:${c || C.text}`, String(v));
+      const psAdd = r.newPlaystyles.length + r.newGolden.length;
+      tr.append(
+        cell(i + 1, on ? C.gold : C.muted),
+        cell(r.names.join(" → ")),
+        cell(r.steps.length + " 步"),
+        cell(r.finalOvr + "（" + fmtN(r.ovrGain) + "）", C.gold),
+        cell(fmtN(r.ovrGain), diffColor(r.ovrGain)),
+        cell(fmtN(r.statGainSum), diffColor(r.statGainSum)),
+        cell(psAdd ? ("+" + psAdd + " 项") : "—", psAdd ? C.ok : C.muted),
+        cell(String(r.score), C.gold)
+      );
+      tbl.append(tr);
+    });
+    resultsHost.append(tbl);
+
+    /* 选中路线详情 */
+    const r = routes[state.selected];
+    const detail = el("div", `background:${C.panel};border:1px solid ${C.border};border-radius:8px;padding:12px;margin-bottom:8px`);
+    detail.append(el("div", `font-weight:700;color:${C.gold};font-size:12px;margin-bottom:8px`,
+      "路线详情 · " + r.names.join(" → ")));
+
+    const grid = el("div", "display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:12px");
+    grid.append(
+      chip("最终总评（估算）", String(r.finalOvr), C.gold),
+      chip("总评提升", fmtN(r.ovrGain), diffColor(r.ovrGain)),
+      chip("六维合计提升", fmtN(r.statGainSum), diffColor(r.statGainSum)),
+      chip("新增特技", r.newPlaystyles.length ? "+" + r.newPlaystyles.length : "—", r.newPlaystyles.length ? C.ok : C.muted),
+      chip("新增金特技", r.newGolden.length ? "+" + r.newGolden.length : "—", r.newGolden.length ? C.ok : C.muted),
+      chip("逆足 / 花式", fmtN(r.wfGain) + " / " + fmtN(r.smGain), diffColor(r.wfGain + r.smGain)),
+      chip("推荐分", String(r.score), C.gold)
+    );
+    detail.append(grid);
+
+    /* 六维对比 */
+    const st = el("table", "width:100%;border-collapse:collapse;font-size:12px;margin-bottom:12px");
+    const sth = el("tr", `color:${C.muted}`);
+    ["属性", "初始", "最终", "变化"].forEach(h =>
+      sth.append(el("th", "text-align:left;font-weight:500;padding:6px;border-bottom:1px solid rgba(255,255,255,.12)", h)));
+    st.append(sth);
+    for (const s of STATS) {
+      const before = res.initialCard.stats[s.key], after = r.final.stats[s.key], d = r.statDiff[s.key];
+      const tr = el("tr");
+      const c0 = (v, c) => el("td", `padding:5px 6px;border-bottom:1px solid rgba(255,255,255,.06);color:${c || C.text}`, String(v));
+      tr.append(c0(s.label), c0(before), c0(after, d > 0 ? C.text : C.muted), c0(fmtN(d), diffColor(d)));
+      st.append(tr);
+    }
+    detail.append(st);
+
+    /* 特技 */
+    const psLine = el("div", `color:${C.muted};font-size:11.5px;line-height:1.7;margin-bottom:10px`);
+    const initPs = res.initialCard.playstyles.concat(res.initialCard.golden.map(x => "[金]" + x));
+    psLine.append(
+      el("span", `color:${C.text}`, "特技："),
+      el("span", "", "初始 " + (initPs.length ? initPs.join(" / ") : "无") + " → 新增 " +
+        ([].concat(r.newPlaystyles.map(x => "+" + x), r.newGolden.map(x => "+[金]" + x)).join(" / ") || "无") +
+        "；成品共 " + (r.final.playstyles.length + r.final.golden.length) + " 项")
+    );
+    detail.append(psLine);
+
+    /* 逐步明细 */
+    detail.append(el("div", `color:${C.muted};font-size:11px;margin-bottom:4px`, "逐步明细"));
+    for (const step of r.steps) {
+      const line = el("div", "padding:6px 8px;background:rgba(255,255,255,.03);border-radius:6px;margin-bottom:5px;font-size:11.5px");
+      const diffs = STATS.filter(s => step.after.stats[s.key] !== step.before.stats[s.key])
+        .map(s => s.label + " " + step.before.stats[s.key] + "→" + step.after.stats[s.key]);
+      line.append(
+        el("div", `color:${C.text}`, step.index + ". " + step.name + "  ·  总评 " + step.ovrBefore + " → " + step.ovrAfter),
+        el("div", `color:${C.muted}`, diffs.length ? diffs.join(" · ") : "无六维变化")
+      );
+      detail.append(line);
+    }
+    resultsHost.append(detail);
+  }
+
+  function renderInto(target) {
+    host = target || null;
+    if (!host) { resultsHost = null; evoHost = null; ovrText = null; return; }
+    build();
+  }
+
+  const api = {
+    renderInto, rate, eligible, applyEvo, solve, normalizeCard, normalizeEvo,
+    STATS, STAT_KEYS, POSITIONS, WEIGHTS, state,
+    defaultPlayer, defaultEvolutions
+  };
+  window.FcEvolution = api;
+  if (window !== HOST) { try { HOST.FcEvolution = api; } catch (_) {} }
+})();
+
+/* =============================================================
+ * 模块 + 功能标签注册胶水
  * ============================================================= */
 (function () {
   "use strict";
   const HOST = (typeof unsafeWindow !== "undefined" && unsafeWindow) || window;
   let registered = false;
+
+  function feat(api, id, label, icon, desc, renderInto, moduleId) {
+    if (api.features.get(id)) return;
+    api.registerFeature({ id, label, icon, desc, renderInto, moduleId });
+  }
+  function mod(api, id, name, description, startMsg, stopFn) {
+    if (api.modules.get(id)) return;
+    api.register({
+      id, name, description, defaultEnabled: true,
+      start(ctx) { ctx.log("info", startMsg); },
+      stop(ctx) { if (stopFn) { try { stopFn(); } catch (_) {} } ctx.log("info", name + " 已停用"); }
+    });
+    if (api.config.isEnabled(id)) api.modules.enable(id);
+  }
 
   function attach() {
     if (registered) return true;
@@ -1868,37 +3348,31 @@ window.__SBC_SOLVER_NO_AUTOMOUNT__ = true;
     if (!api) return false;
     const solver = window.FcSbcSolver || HOST.FcSbcSolver;
     const gallery = window.FcGallery || HOST.FcGallery;
-    if (api.modules.get("sbc-solver") && api.modules.get("gallery")) { registered = true; return true; }
+    const planner = window.FcGalleryPlanner || HOST.FcGalleryPlanner;
+    const market = window.FcMarket || HOST.FcMarket;
+    const pointsSbc = window.FcPointsSbc || HOST.FcPointsSbc;
+    const evolution = window.FcEvolution || HOST.FcEvolution;
+    if (!solver || !gallery || !planner || !market || !pointsSbc || !evolution) return false;
 
-    // ── 模块 1：SBC 阵容求解器（嵌入 FTT 主面板「SBC」标签） ───────
-    if (solver && !api.modules.get("sbc-solver")) {
-      api.register({
-        id: "sbc-solver",
-        name: "SBC 阵容求解器",
-        description: "本地求解 SBC 阵容：预算 + 化学 + 位置适配 + 锁定/排除。在 FTT 面板「SBC」标签直接使用，也可用 FcSbcSolver.setInventory() 注入真实库存。",
-        defaultEnabled: true,
-        start(ctx) { ctx.log("info", "SBC 求解器已就绪（FTT 面板「SBC」标签）"); },
-        stop(ctx) { try { solver.close(); } catch (_) {} ctx.log("info", "SBC 求解器已停用"); }
-      });
-      if (api.config.isEnabled("sbc-solver")) api.modules.enable("sbc-solver");
-    }
+    // ── 模块注册（供「模块」标签开关控制） ──────────────────────
+    mod(api, "sbc-solver", "SBC 阵容求解器", "本地求解 SBC 阵容：预算 + 化学 + 位置适配 + 锁定/排除。", "SBC 求解器已就绪");
+    mod(api, "gallery", "FC27 图鉴", "13 分类 / 257 套装等级成本与代币，支持导入 storage.json 显示个人进度。", "图鉴模块已就绪");
+    mod(api, "gallery-planner", "图鉴等级目标规划器", "选套装与目标等级算分数缺口、代币收益、PC/PS 成本与每代币金币成本。", "图鉴规划器已就绪");
+    mod(api, "market", "转会市场收益与定价计算器", "税后收入/利润/盈亏平衡/多档定价对比与评分档行情参考。", "市场计算器已就绪");
+    mod(api, "points-sbc", "积分 SBC 材料规划器", "按每积分成本贪心选最省金币的补卡组合，积分表可调。", "积分 SBC 规划器已就绪");
+    mod(api, "evolution", "球员进化路线规划器", "六维/逆足/花式/特技 + 可编辑进化库，穷举合法进化路线并对比成品属性。", "进化路线规划器已就绪");
 
-    // ── 模块 2：图鉴（嵌入 FTT 主面板「图鉴」标签） ────────────────
-    if (gallery && !api.modules.get("gallery")) {
-      api.register({
-        id: "gallery",
-        name: "FC27 图鉴",
-        description: "读取 fut.lichengxi.top/data/gallery-fc27.json 的 13 分类 / 257 套装数据，展示等级·代币·参考成本；可导入 FCtools 的 storage.json 显示个人收集进度。",
-        defaultEnabled: true,
-        start(ctx) { ctx.log("info", "图鉴模块已就绪（FTT 面板「图鉴」标签）"); },
-        stop(ctx) { try { gallery.close(); } catch (_) {} ctx.log("info", "图鉴模块已停用"); }
-      });
-      if (api.config.isEnabled("gallery")) api.modules.enable("gallery");
-    }
+    // ── 功能标签注册（首页功能卡片 + 主面板标签由此生成） ───────
+    feat(api, "gallery", "图鉴", "图", "257 套装 · 分类/搜索 · 等级成本 · 导入进度算代币", gallery.renderInto, "gallery");
+    feat(api, "sbc", "SBC 求解", "S", "预算 + 化学 + 位置适配 · 本地求解最优阵容", solver.renderInto, "sbc-solver");
+    feat(api, "gallery-planner", "图鉴规划", "规", "目标等级 → 分数缺口/代币/成本 · 刷代币性价比榜", planner.renderInto, "gallery-planner");
+    feat(api, "market", "市场计算", "市", "5% 交易税 · 税后收益/利润率 · 多档定价对比", market.renderInto, "market");
+    feat(api, "points-sbc", "积分 SBC", "积", "按每积分成本贪心选卡 · 最省金币组合 · 积分表可调", pointsSbc.renderInto, "points-sbc");
+    feat(api, "evolution", "球员进化", "进", "路线穷举 · 成品六维对比 · 总评估算 · 可编辑进化库", evolution.renderInto, "evolution");
 
     registered = true;
-    console.info("[FTT] 已注册模块:", api.modules.list().map(m => m.id),
-      "| 运行中:", api.modules.list().filter(m => api.modules.isRunning(m.id)).map(m => m.id),
+    console.info("[FTT] v" + api.version + " 已注册模块:", api.modules.list().map(m => m.id),
+      "| 功能标签:", api.features.list().map(f => f.id),
       "| FTT导航按钮:", !!document.getElementById("ftt-nav-btn"));
     return true;
   }
